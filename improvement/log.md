@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-22T14:45Z
+Last round: 2026-12-22T20:45Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -31,3 +31,5 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L23 | Sheets go to Revit alone, as a short text with only the changes. Code does the work and the skill only runs it. | User request, 2026-12-22 | code | 1 | testing |
 | L24 | A tool moved to a new place is tested there with a difficult case before it is delivered. Follow the lot is now tested with a slanted lot in three stages. | Delivered untested, 2026-12-22 | code | 1 | testing |
 | L25 | A lot with four sides is not always a rectangle. Compare its area with its box, never count its sides. Massing gave a false failure on slanted lots. | Improvement round, 2026-12-22 | code | 1 | testing |
+| L26 | One good sample hides weak cases. Measure narrow, corner and deep lots too, on every change. | Review of all stages, 2026-12-22 | code | 1 | testing |
+| L27 | A field name that means something to the page must not be used for something else. Feasibility used the name of a reason to wait and never reached Revit. | Review of all stages, 2026-12-22 | code | 1 | testing |
