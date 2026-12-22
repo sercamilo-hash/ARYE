@@ -39,12 +39,19 @@ A stage with a point the critic marked "Blocks" asks for a written reason before
 - A PDF of the zoning analysis (Zoning analysis, **Save as PDF**), 11 x 17, with every unconfirmed value marked TO VERIFY.
 - The sheets of each stage, created in Revit with number, title and view.
 - One line from Revit, such as `all: 0 created, 38 updated, 0 removed, 0 errors.` One Undo in Revit reverts it.
-- `test.js` worked if no line starts with `FAIL` and it ends with `47 passed`; `test_apply_stage.py` ends with `OK`; `test_ui.js` ends with `all passed`.
+- `test.js` worked if no line starts with `FAIL` and it ends with `52 passed`; `test_apply_stage.py` ends with `OK`; `test_ui.js` ends with `all passed`.
 
 ## Work with the lot map
 - Type an address and choose from the list, or type borough, block and lot, as three numbers with dashes. Without the city's service the list comes from the saved copy.
 - **Select several lots** joins lots that touch into one zoning lot. Every tap adds a lot or takes it out.
 - Zoom in to see the length of each side and the lot numbers. They come from the city's lot data and do not replace a survey.
+
+## Work with the building
+- **One viewer** sits in the same place in every stage from Zoning on: 3D, plan of any floor and section at any cut. It follows a control while it moves and keeps its angle, floor and cut between stages. Drag to turn, pinch or + and - to zoom, tap a floor or a unit to see it.
+- In Blocking the floors open apart. Choose a floor to lift it out, then go from unit to unit.
+- **Irregular lots**: drag a wall or the end of a wing to the lot line, or use **Follow the lot**. **Make it straight** goes back to a rectangle.
+- A dormer is added when area is missing. All dormers together stay within 40% of the street wall. **Remove dormers** keeps them out.
+- **Compare with other projects** (Blocking and Massing) puts up to three saved projects side by side and copies their unit area ranges to this one.
 
 ## Publish it on the web
 `vercel.json` in the root of the repository builds the page for Vercel. There it asks the city databases directly, so it needs no saved map. Import the repository in Vercel, choose this branch, and turn on Deployment Protection if only the office should open it. Projects stay in each browser; never add project files to the repository.

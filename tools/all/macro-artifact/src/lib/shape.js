@@ -3,13 +3,14 @@
 //   dormer x w floors project   floors 0 = up to the roof, project 0 = out to the street wall
 //   wing   x w length           length from the rear wall of the bar
 //   core-W x                    west side of that core piece: W and E stairs, C elevators, LW and LE elevators at the ends, S scissor stair
+//   past-E x                    feet that wall goes past the straight rectangle; the lot and its yards cut it (S, E, N, W)
 const Shape = (() => {
   const r = x => Math.round(x * 1000) / 1000, half = x => Math.round(x * 2) / 2, SEE = 20, COURT = 30, BOTH = 45;
-  const read = t => { const o = { dormers: [], wings: [], cores: {} };
+  const read = t => { const o = { dormers: [], wings: [], cores: {}, past: { S: 0, E: 0, N: 0, W: 0 } };
     for (const p of String(t || "").split(";")) { const [k, ...a] = p.trim().split(/\s+/), n = a.map(Number); if (!k || !n.length || n.some(x => !isFinite(x))) continue;
-      if (k === "dormer" && n[1] > 0) o.dormers.push({ x: n[0], w: n[1], n: n[2] || 0, d: n[3] || 0 }); else if (k === "wing" && n[1] > 0 && n[2] > 0) o.wings.push({ x: n[0], w: n[1], d: n[2] }); else if (/^core-[A-Z]{1,2}$/.test(k)) o.cores[k.slice(5)] = n[0]; }
+      if (k === "dormer" && n[1] > 0) o.dormers.push({ x: n[0], w: n[1], n: n[2] || 0, d: n[3] || 0 }); else if (k === "wing" && n[1] > 0 && n[2] > 0) o.wings.push({ x: n[0], w: n[1], d: n[2] }); else if (/^past-[SENW]$/.test(k)) o.past[k.slice(5)] = Math.max(0, n[0]); else if (/^core-[A-Z]{1,2}$/.test(k)) o.cores[k.slice(5)] = n[0]; }
     return o; };
-  const tenth = x => Math.round(x * 100) / 100, write = o => [...o.dormers.map(q => `dormer ${tenth(q.x)} ${tenth(q.w)} ${q.n || 0} ${half(q.d || 0)}`), ...o.wings.map(q => `wing ${half(q.x)} ${half(q.w)} ${half(q.d)}`), ...Object.entries(o.cores).map(([k, x]) => `core-${k} ${half(x)}`)].join("; ");
+  const tenth = x => Math.round(x * 100) / 100, write = o => [...Object.entries(o.past || {}).filter(q => q[1] > 0.04).map(([k, x]) => `past-${k} ${tenth(x)}`), ...o.dormers.filter(q => !q.auto).map(q => `dormer ${tenth(q.x)} ${tenth(q.w)} ${q.n || 0} ${half(q.d || 0)}`), ...o.wings.map(q => `wing ${half(q.x)} ${half(q.w)} ${half(q.d)}`), ...Object.entries(o.cores).map(([k, x]) => `core-${k} ${half(x)}`)].join("; ");
   // Pieces in a row: each keeps its place, moves to the nearest free one, or shrinks at the end of the wall.
   const row = (list, W, gap, min) => { const L = list.map(q => ({ ...q, w: Math.max(min, Math.min(q.w, W)) })).sort((a, b) => a.x - b.x), out = []; let at = 0;
     for (const q of L) { const x = Math.max(at, Math.min(q.x, W - q.w)), w = Math.min(q.w, W - x); if (w < min - 0.01) continue; out.push({ ...q, x: r(x), w: r(w) }); at = x + w + gap; } return out; };
@@ -24,9 +25,10 @@ const Shape = (() => {
     const same = (a, b) => Math.abs(a[0] - b[0]) < 0.001 && Math.abs(a[1] - b[1]) < 0.001, q = p.filter((a, k) => !same(a, p[(k + 1) % p.length]));
     return q.filter((b, k) => { const a = q[(k + q.length - 1) % q.length], c = q[(k + 1) % q.length]; return Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) > 1e-6; }); };
   const area = g => Math.abs(g.reduce((t, a, k) => { const b = g[(k + 1) % g.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0) / 2);
-  // Dormers, ZR 23-413: 40% of the street wall at any height, or 60% at the base less 1% for each foot above it.
+  // Dormers, ZR 23-413: together up to 40% of the street wall. The office works with this rule alone, not with the 60% taper.
+  const MOST = 0.4, cap = (L, W, min) => { let left = W * MOST + 0.005; return L.flatMap(q => { const w = Math.min(q.w, Math.floor(left * 100) / 100); if (w < min) return []; left -= w; return [{ ...q, w: r(w) }]; }); }, spare = (L, W, but = -1) => Math.max(0, Math.floor((W * MOST - L.reduce((t, q, n) => t + (n === but ? 0 : q.w), 0)) * 100) / 100);
   const dormers = (plates, W, top) => { const L = plates.map(p => ({ up: p.z1 - top, share: p.dormers.reduce((t, q) => t + q.w, 0) / W * 100 })).filter(q => q.share); if (!L.length) return null;
-    const flat = L.every(q => q.share <= 40.05), taper = L.every(q => q.share <= Math.max(0, 60 - q.up) + 0.05), worst = L.reduce((a, b) => b.share - Math.max(40, 60 - b.up) > a.share - Math.max(40, 60 - a.up) ? b : a); return { ok: flat || taper, share: worst.share, up: worst.up }; };
-  return { read, write, row, outline, area, dormers, half, SEE, COURT, BOTH };
+    const worst = L.reduce((a, b) => b.share > a.share ? b : a); return { ok: worst.share <= 40.05, share: worst.share, up: worst.up }; };
+  return { read, write, cap, spare, row, outline, area, dormers, half, SEE, COURT, BOTH };
 })();
 globalThis.Shape = Shape;

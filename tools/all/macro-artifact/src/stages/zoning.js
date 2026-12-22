@@ -17,7 +17,8 @@ const programOf = (v, i) => i.program !== "auto" ? i.program : (v.record?.city ?
 function sheet(v, i) {
   i = { ...i, program: programOf(v, i) };
   const rec = v.record, xs = v.boundary.ring.map(p => p[0]), ys = v.boundary.ring.map(p => p[1]), W = Math.max(...xs) - Math.min(...xs), D = Math.max(...ys) - Math.min(...ys), S = ArYe.site.fronts(v.boundary), A = v.lot_area, C = rec?.city, K = ArYe.site.core(v.boundary);
-  const on = x => S.some(s => s.side === x), corner = (on("S") || on("N")) && (on("E") || on("W")), through = !corner && ((on("S") && on("N")) || (on("E") && on("W"))), wide = s => s.width >= 75, widest = S.reduce((a, s) => Math.max(a, s.width), 0);
+  // A street at the back counts only when the main part of the lot reaches it; on an L the arm that does is measured in Concept.
+  const arm = S.find(s => s.side === "N" && !ArYe.site.behind(v.boundary, s)), on = x => S.some(s => s.side === x && s !== arm), corner = (on("S") || on("N")) && (on("E") || on("W")), through = !corner && ((on("S") && on("N")) || (on("E") && on("W"))), wide = s => s.width >= 75, widest = S.reduce((a, s) => Math.max(a, s.width), 0);
   const close = Math.round(ArYe.site.within(v.boundary, 100, wide) * 100) / 100, near = close > 0, whole = close > .99, lot = `${v.district}, ${Math.round(A)} sf`, sample = rec?.version === "invented";
   const typed = {}, stale = [], T = i.typed || {}; for (const k in T) if (T[k].lot && T[k].lot !== lot) stale.push(k); else typed[k] = T[k].v;
   // The districts of the lot with their share, each with the residence district whose rules it follows.
@@ -47,7 +48,7 @@ function sheet(v, i) {
   info("block", "Block", sample ? "None" : rec?.bbl && String(+rec.bbl.slice(1, 6)));
   info("lots", "Tax lots", sample ? "None" : rec?.bbl && (rec.bbls || [rec.bbl]).map(x => +x.slice(6)).join(", "), sample ? {} : { ok: rec?.bbls?.length > 1 ? "Confirm that these lots form one zoning lot." : "Only one tax lot is loaded. Confirm which lots form the zoning lot.", where: ["acris", "zola"] });
   info("area", "Zoning lot area", `${U.n(A, 2)} sf`, { ok: sample || "Measured on the city's tax map, not on a survey.", where: ["survey", "zola"] });
-  info("type", "Lot type", corner ? "Corner lot" : through ? "Through lot" : "Interior lot", rec?.LotType && !(rec.bbls?.length > 1) && LOT[rec.LotType] && !(corner ? "3" : through ? "4" : "5678").includes(rec.LotType) ? { ok: `The city record says ${LOT[rec.LotType].toLowerCase()}.` } : {});
+  info("type", "Lot type", arm ? `${corner ? "Corner" : "Interior"} lot, with a part that reaches ${arm.name}` : corner ? "Corner lot" : through ? "Through lot" : "Interior lot", rec?.LotType && !(rec.bbls?.length > 1) && LOT[rec.LotType] && !(corner ? "3" : through ? "4" : "5678").includes(rec.LotType) ? { ok: `The city record says ${LOT[rec.LotType].toLowerCase()}.` } : {});
   info("streets", "Street widths", S.map(s => s.width ? `${s.name}: ${ft(s.width)}, ${wide(s) ? "wide" : "narrow"} street` : `${s.name}: width missing`).join("\n"), { ok: sample || "Measured between lots. A street of 75 ft or more is wide; the legal width decides.", where: ["street"] });
   info("district", "Zoning district", i.rezoning ? `${i.rezoning}, proposed\n${v.district}, today` : C ? list(C.district) + (C.overlay.length ? "\nCommercial overlay " + list(C.overlay) : "") : [v.district, rec?.Overlay1 && "commercial overlay " + rec.Overlay1].filter(Boolean).join(", "), i.rezoning ? { ok: "The rezoning is proposed. The city shows today's district until it is approved." } : C && rec.ZoneDist1 && !C.district.some(q => q.name === rec.ZoneDist1) ? { ok: `The city's two databases disagree: the zoning map says ${C.district[0]?.name}, the lot record says ${rec.ZoneDist1}. The zoning map is used.` } : split || (!C && rec?.SplitZone === "Y") ? { ok: "The lot is split between districts." } : {});
   info("special", "Special zoning district", rec && (C ? (C.special.length ? C.special.map(x => `${x.name} (${x.code})${x.share < .99 ? `, ${U.n(x.share * 100, 1)}% of the lot` : ""}`).join("\n") + (C.sub.length ? "\n" + list(C.sub) : "") : "None") : sp.length ? spec.map(([x, c]) => c ? `${c[0]} (${x})` : x).join("\n") : "None"), sp.length ? { ok: unread.length ? "Read its chapter before using any value below." : true, where: ["zola"] } : {});
@@ -96,6 +97,7 @@ function sheet(v, i) {
   add("front", "23-322", "Front yard", say(() => out.front ? ft(out.front) : "None required"), { ok: true, edit: "front", ...need });
   add("side", "23-335", "Side yards", say(() => out.side ? ft(out.side) : "None required. An open area along a side lot line must be at least 5 ft wide."), { ok: true, edit: "side", ...need });
   add("rear", corner ? "23-344, 23-372" : through ? "23-343" : "23-342", "Rear yard", say(() => "rear" in typed ? ft(out.rear) : corner ? `None within 100 ft of the corner. ${ft(out.rear)} is kept so windows on that side are legal.` : through ? (mid ? `An open area midway between the streets: ${ft(mid)} deep up to 75 ft high, ${ft(mid + (mid >= 40 ? 20 : 0))} above. A building on ${main.name} stops ${ft(out.rear)} before the other street.` : "None: the lot is less than 110 ft deep.") : W < 40 ? ft(out.rear) : shallow ? `${ft(out.rear)}, reduced for a lot ${ft(D)} deep` : `20 ft up to 75 ft high, 30 ft above. The model keeps ${ft(out.rear)} at every height.`), { ok: corner ? (W <= 100 ? "Design choice: the resolution allows 0 ft." : "Part of the lot is more than 100 ft from the corner and needs a rear yard.") : through ? "A second building can face the other street; it is not drawn here yet. Whole blocks and large sites need none." : shallow ? "The reduction for shallow lots applies only to lots that were shallow when the rule began." : true, edit: "rear", ...need });
+  if (arm && d) add("arm", "23-343", `Open area behind ${arm.name}`, `The part of the lot that reaches ${arm.name} is a through lot: from 110 ft deep it keeps an open area midway between the streets, 40 ft deep up to 75 ft high and 60 ft above. Lots less than 190 ft deep can keep less.`, { ok: "Concept measures each wing against it. A person confirms how the city splits this lot.", where: ["zola"], law: false });
   add("cover", "23-362", "Maximum lot coverage", say(() => `${cover * 100}% for ${corner ? "corner" : "interior and through"} lots: ${area5(cover * A)}`), { ok: shallow ? "Section 23-363 allows more on shallow lots." : true, ...need });
   add("windows", "23-372", "Distance from legal windows to a lot line", say(() => "20 ft from the window to the side or rear lot line"), { ok: true, ...need });
   head("23-40", "Height and setback regulations");
@@ -126,7 +128,7 @@ function sheet(v, i) {
 
 const sidesOf = (boundary, s) => { // the rectangle a straight building can use, side by side
   const K = ArYe.site.core(boundary), at = [K.y0, K.x1, K.y1, K.x0], F = ArYe.site.fronts(boundary);
-  return ["S", "E", "N", "W"].map((side, n) => { const t = F.find(q => q.side === side); return { side, at: at[n], street: t ? t.name : "", need: t && n !== 2 ? s.front : n === 2 ? s.rear : s.side, upper: t && n !== 2 ? s.upper : 0 }; });
+  return ["S", "E", "N", "W"].map((side, n) => { const t = F.find(q => q.side === side && (side !== "N" || ArYe.site.behind(boundary, q))); return { side, at: at[n], street: t ? t.name : "", need: t && n !== 2 ? s.front : n === 2 ? s.rear : s.side, upper: t && n !== 2 ? s.upper : 0 }; });
 };
 
 let only = null, openRow = "", show = "sheet"; // how the page is seen; not decisions
@@ -169,6 +171,7 @@ ArYe.stage("zoning", {
     const T = ZR.tower(Z.district, Z.close > 0), tower = T.can && i.tower === "yes", max = tower ? Math.max(o.max_height, i.tower_height) : o.max_height;
     s.tower = { ...T, on: tower, was: o.max_height, most: i.tower_height }; if (tower) s.floor_plate.upper = Math.min(s.floor_plate.upper, r3(v.lot_area * 0.65));
     s.sides = sidesOf(v.boundary, s);
+    if (v.boundary.ring.length > 4) s.ring = v.boundary.ring; // the real outline, so Massing checks every floor against it
     return {
       far: o.far, max_height: max, setbacks: s, program: i.program, max_units: Z.density, low, high, zfa, rows: Z.rows, district: Z.district, cover: Z.cover, parts: Z.parts, core: ArYe.site.core(v.boundary), fronts: ArYe.site.fronts(v.boundary),
       checks: [

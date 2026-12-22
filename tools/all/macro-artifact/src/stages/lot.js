@@ -11,6 +11,8 @@ ArYe.site = {
     const out = []; for (const t of streets) { const side = ArYe.site.side(ring, t.edge), a = ring[t.edge], b = ring[(t.edge + 1) % ring.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]), same = out.find(q => q.name === t.name && q.side === side); if (same) same.len = r3(same.len + len); else out.push({ ...t, side, len: r3(len) }); }
     const main = Math.max(...out.map(q => q.len)); return out.filter(q => q.len > 12 || q.len === main).sort((a, b) => (b.edge === 0) - (a.edge === 0));
   },
+  // True when a street on the far side lies right behind the rectangle of a straight building.
+  behind(boundary, t) { const B = ArYe.site.core(boundary), a = boundary.ring[t.edge], b = boundary.ring[(t.edge + 1) % boundary.ring.length]; return Math.max(a[1], b[1]) - B.y1 < 25 && Math.min(B.x1, Math.max(a[0], b[0])) - Math.max(B.x0, Math.min(a[0], b[0])) > (B.x1 - B.x0) * 0.4; },
   // Part of the lot area within so many feet of the streets that pass the test, 0 to 1.
   within({ ring, streets }, feet, test) {
     let rest = ring; for (const t of streets.filter(test)) { const a = ring[t.edge], b = ring[(t.edge + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), far = p => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / L - feet, out = [];
@@ -30,7 +32,7 @@ ArYe.site = {
   },
   // What the yards leave of that rectangle. null when nothing is left.
   buildable(boundary, s, above) {
-    const B = ArYe.site.core(boundary), at = new Set(ArYe.site.fronts(boundary).map(t => t.side)), front = s.front + (above ? s.upper : 0), inset = q => at.has(q) ? front : q === "N" ? s.rear : s.side;
+    const B = ArYe.site.core(boundary), at = new Set(ArYe.site.fronts(boundary).filter(t => t.side !== "N" || ArYe.site.behind(boundary, t)).map(t => t.side)), front = s.front + (above ? s.upper : 0), inset = q => at.has(q) ? front : q === "N" ? s.rear : s.side;
     const x0 = r3(B.x0 + inset("W")), x1 = r3(B.x1 - inset("E")), y0 = r3(B.y0 + inset("S")), y1 = r3(B.y1 - (at.has("N") ? Math.max(front, s.rear) : s.rear));
     return x1 > x0 && y1 > y0 ? [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] : null;
   },

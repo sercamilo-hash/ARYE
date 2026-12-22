@@ -208,5 +208,55 @@
   "change": "Baths and closets on those walls, acoustic wall.",
   "state": "proposed",
   "why": "Room layout is not in the page yet"
+ },
+ {
+  "id": "C22",
+  "round": 3,
+  "critic": "page",
+  "where": "Blocking, L lot",
+  "what": "A wing stopped at the middle of the lot: the largest rectangle set its depth.",
+  "change": "Each wing reaches as far as the lot does at that place. A wing that closes the open area between two streets is drawn and marked against ZR 23-343.",
+  "state": "done",
+  "why": "Dragged on an L lot"
+ },
+ {
+  "id": "C23",
+  "round": 3,
+  "critic": "page",
+  "where": "Every stage",
+  "what": "The building was a different picture in each stage and moved around the page.",
+  "change": "One viewer in the same place, with the same angle and floor. Each stage changes what it shows.",
+  "state": "done",
+  "why": "Seen on desk and phone"
+ },
+ {
+  "id": "C24",
+  "round": 3,
+  "critic": "page",
+  "where": "Feasibility",
+  "what": "Controls changed numbers but nothing to look at.",
+  "change": "The viewer follows the control while it moves and shows the difference in units, floors and area.",
+  "state": "done",
+  "why": "Page test"
+ },
+ {
+  "id": "C25",
+  "round": 3,
+  "critic": "page",
+  "where": "Blocking, plan while editing",
+  "what": "The wing name covered the unit names; short units had two lines on top of each other.",
+  "change": "The name shows only without units; a short unit has one line.",
+  "state": "done",
+  "why": "Seen on desk"
+ },
+ {
+  "id": "C26",
+  "round": 3,
+  "critic": "page",
+  "where": "Massing",
+  "what": "The viewer and the volume beside the plan show the same thing twice.",
+  "change": "Leave one, once the viewer has grips.",
+  "state": "open",
+  "why": "Needs grips in the viewer"
  }
 ]

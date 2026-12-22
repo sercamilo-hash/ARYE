@@ -47,15 +47,17 @@ function massing(v, i) {
     else add(`Front setback above ${U.n(base, 2)} ft`, `Not needed: roof at ${U.n(height, 2)} ft`, U.n(v.setbacks.upper, 2) + ' ft', true, SRC);
     if (high.some(f => f.plain)) add('Dormers in the setback', `${U.n(floors.reduce((a, f) => a + (f.bumps || []).reduce((t, q) => t + q.w * q.d, 0), 0))} sf, share of the wall measured in Concept`, '40% of the street wall, or 60% less 1% a foot', null, 'ZR 23-413, to verify');
     // The other streets and the side lot lines, one by one.
+    const go = v.first_volume[0]?.follows || {}; if (Object.values(go).some(x => x > 0)) add('Walls that follow the lot', Object.entries(go).filter(q => q[1] > 0).map(q => ({ S: 'street', E: 'east', N: 'rear', W: 'west' })[q[0]]).join(', '), 'Cut by the lot lines and their yards', true, 'Concept, from city lot data');
     for (const q of v.setbacks.sides || []) {
+      if (go[q.side] > 0) continue;
       const all = Math.min(...floors.map(f => off(q, f.ring)));
       if (q.street ? q.need > 0 : q.side !== 'N' && q.need > 0) add(q.street ? `Front yard on ${q.street}` : `Side yard, ${q.side === 'E' ? 'east' : 'west'}`, U.n(all, 2) + ' ft', U.n(q.need, 2) + ' ft', all >= q.need - E, SRC);
       if (q.street && q.side !== 'S' && q.upper > 0 && high.length && low.length) { const got = r3(Math.min(...high.map(f => off(q, plain(f)))) - Math.min(...low.map(f => off(q, f.ring)))); add(`Front setback above ${U.n(base, 2)} ft on ${q.street}`, U.n(got, 2) + ' ft behind the street wall', U.n(q.upper, 2) + ' ft', got >= q.upper - E, SRC) }
     }
     if (v.boundary) {
-      const depth = v.setbacks.sides?.[2]?.at ?? Math.max(...v.boundary.ring.map(dist)), yard = r3(depth - Math.max(...floors.flatMap(f => f.ring.map(dist))));
-      add('Rear yard', U.n(yard, 2) + ' ft', U.n(v.setbacks.rear, 2) + ' ft', yard >= v.setbacks.rear - E, SRC);
-      add('Every floor inside the lot', floors.filter(f => !within(f.ring, v.boundary.ring)).length + ' outside', 'None', floors.every(f => within(f.ring, v.boundary.ring)), 'Lot boundary');
+      const depth = v.setbacks.sides?.[2]?.at ?? Math.max(...v.boundary.ring.map(dist)), yard = v.first_volume[0]?.rear ?? r3(depth - Math.max(...floors.flatMap(f => f.ring.map(dist))));
+      if (!(go.N > 0)) add('Rear yard', U.n(yard, 2) + ' ft', U.n(v.setbacks.rear, 2) + ' ft', yard >= v.setbacks.rear - E, SRC);
+      add('Every floor inside the lot', floors.filter(f => !within(f.ring, v.setbacks.ring || v.boundary.ring)).length + ' outside', 'None', floors.every(f => within(f.ring, v.setbacks.ring || v.boundary.ring)), 'Lot boundary');
     } else add('Rear yard', 'Needs the lot boundary, which does not reach this stage', U.n(v.setbacks.rear, 2) + ' ft', null, SRC);
     const over = floors.filter((f, k) => k && !within(f.ring, floors[k - 1].ring));
     add('Every floor stands on the floor below', over.length ? 'Floor ' + over.map(f => f.n).join(', ') + ' overhangs' : `${floors.length} floors compared`, 'No overhang', !over.length, 'Measured on the volume');
@@ -98,7 +100,7 @@ function axon(volume, o) {
       const south = Math.abs(c[0] - a[0]) > Math.abs(c[1] - a[1]);
       const dm = (q.bumps || []).some(k => south ? Math.abs(a[1] - k.y) < E && Math.min(a[0], c[0]) >= k.x - E && Math.max(a[0], c[0]) <= k.x + k.w + E : Math.abs(a[0] - k.x) < E && Math.min(a[1], c[1]) >= k.y - E && Math.max(a[1], c[1]) <= k.y + k.d + E);
       g += poly([[...a, q.z0], [...c, q.z0], [...c, q.z1], [...a, q.z1]], dm ? 'var(--dorm)' : south ? 'var(--mass1)' : 'var(--mass2)');
-      if (o.units) for (const f of o.units.floors) for (let k = Math.max(f.from, q.from); k <= Math.min(f.to, q.to); k++) for (const w of f.units) if (w.facade === (south ? 'S' : 'W') && Math.abs(south ? w.y - a[1] : w.x - a[0]) < 3) {
+      if (o.units) for (const f of o.units.floors) for (let k = Math.max(f.from, q.from); k <= Math.min(f.to, q.to); k++) for (const w of f.units) if (w.pieces) { if (south && w.facade === 'S') for (const t of w.pieces) { const e = Math.min(a[0], c[0]), h = Math.max(a[0], c[0]), l = Math.max(e, t.x0), m = Math.min(h, t.x1); if (m - l < .05) continue; const y = x => a[1] + (c[1] - a[1]) * (x - a[0]) / (c[0] - a[0]), mid = (l + m) / 2; if (Math.abs(Outline.at(t, mid, 'a') - y(mid)) > 3) continue; const za = zs[k - q.from], zb = zs[k - q.from + 1]; g += `<polygon points="${[[l, y(l), za], [m, y(m), za], [m, y(m), zb], [l, y(l), zb]].map(p => T(...p)).join(' ')}" fill="var(--${w.type})" stroke="var(--unit)" stroke-width=".6"/>` } } else if (w.facade === (south ? 'S' : 'W') && Math.abs(south ? w.y - a[1] : w.x - a[0]) < 3) {
         const [p, r] = south ? [[w.x, a[1]], [w.x + w.w, a[1]]] : [[a[0], w.y], [a[0], w.y + w.d]], za = zs[k - q.from], zb = zs[k - q.from + 1]; g += `<polygon points="${[[...p, za], [...r, za], [...r, zb], [...p, zb]].map(t => T(...t)).join(' ')}" fill="var(--${w.type})" stroke="var(--unit)" stroke-width=".6"/>` }
       zs.slice(1, -1).forEach(z => g += line([[...a, z], [...c, z]], 'stroke="var(--ink)" stroke-width=".7" opacity=".55"'));
       g += poly([[...a, q.z0], [...c, q.z0], [...c, q.z1], [...a, q.z1]], 'none', 'class="edge"') });
@@ -170,6 +172,6 @@ ArYe.stage('massing', {
       <div class="legend"><span><svg width="26" height="8" style="display:inline-block;margin-right:6px" aria-hidden="true"><path d="M0 4H26" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="7 4"/></svg>${v.boundary ? 'Permitted envelope' : 'Height limits, drawn over the building footprint'}, to verify</span>${s.dormer ? '<span><i style="background:var(--dorm)"></i>Dormer</span>' : ''}</div>
       <h3 class="sub">Floor area by floor</h3><div class="scroll"><table class="num1 byfloor"><thead><tr><th>Floor</th><th>Top, ft</th><th>Gross sf</th><th>Of it, dormer sf</th><th>ZFA sf</th></tr></thead><tbody>${[...out.by_floor].reverse().map(f => `<tr${f.dormer ? ' class="hasd"' : ''}><td>${f.n}</td><td>${U.n(f.z1, 1)}</td><td>${U.n(f.gross)}</td><td>${f.dormer ? `${U.n(f.dormer)}${f.list.length > 1 ? ` (${f.list.map(q => U.n(q.area)).join(' + ')})` : ''}` : ''}</td><td>${U.n(f.zfa)}</td></tr>`).join('')}<tr class="sum"><td>Total</td><td></td><td>${U.n(s.gross)}</td><td>${s.dormer ? U.n(s.dormer) : ''}</td><td>${U.n(s.zfa)}</td></tr></tbody></table></div>`;
     const draw = () => { const b = el.querySelector('.se'); if (!b?.clientWidth) return; b.innerHTML = section(v, out, b.clientWidth) };
-    draw(); Linked.panel(el, { ...ctx, stage: 'massing' }); let w = el.clientWidth; new ResizeObserver(() => { if (el.isConnected && Math.abs(w - el.clientWidth) > 1) { w = el.clientWidth; draw() } }).observe(el);
+    draw(); Linked.panel(el, { ...ctx, stage: 'massing' }); Compare.panel(el, ctx); let w = el.clientWidth; new ResizeObserver(() => { if (el.isConnected && Math.abs(w - el.clientWidth) > 1) { w = el.clientWidth; draw() } }).observe(el);
   }
 });

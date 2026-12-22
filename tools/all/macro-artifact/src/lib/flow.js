@@ -29,6 +29,16 @@ const Flow = (() => {
       if (!moved) break; }
     return { c, o };
   }
+  // How far each wall should follow an irregular lot: tries every side on its own, twice, and keeps what gives more floor area
+  // and better units without breaking more rules.
+  function* follow(v, inputs, c0) {
+    const worth = c => { const o = Editor.run(v, c), b = units(v, o, inputs.blocking); return { c, o, cost: cost(o, b) - o.f.zfa / (v.setbacks.zfa || 1) * 400 }; }, put = (c, k, x) => { const S = Shape.read(c.shape); S.past[k] = x; return { ...c, shape: Shape.write(S) }; };
+    let best = worth(c0); const can = best.o.f.can;
+    for (let turn = 0; turn < 2; turn++) { const was = best;
+      for (const k of ["E", "W", "S", "N"]) { if (!can[k]) continue; const n = Math.min(12, Math.max(4, Math.round(can[k] / 5))); for (let j = 0; j <= n; j++) { const q = worth(put(best.c, k, Math.round(can[k] * j / n * 2) / 2)); yield best; if (q.cost < best.cost - 0.5) best = q; } }
+      if (best === was) break; }
+    return best;
+  }
   // Counts, shares against the mix, and the range of area of each type against the range allowed.
   function reading(b, v, U) {
     const all = b.units.floors.flatMap(f => f.units.map(u => ({ t: u.type, a: u.net, n: f.to - f.from + 1 }))), sum = b.units.totals.all, top = Math.max(...T.map(t => v.unit_sizes[t].max)) * 1.05, low = Math.min(...T.map(t => v.unit_sizes[t].min)) * 0.85, X = a => Math.max(0, Math.min(100, (a - low) / (top - low) * 100)).toFixed(1);
@@ -43,6 +53,6 @@ const Flow = (() => {
     const line = q => `<li class="${q.ok === false ? "bad" : ""}"><span class="mark" aria-label="${q.ok === false ? "Fails" : q.ok ? "Complies" : "To confirm"}">${q.ok === false ? "✕" : q.ok ? "✓" : "?"}</span><span>${U.esc(q.rule)}</span><span>${U.esc(q.measured)}<small>${U.esc(q.limit)}</small></span><span>${sec(q)}</span></li>`;
     return `<ul class="lrules">${key.map(line).join("")}</ul>${rest.length ? `<details${open ? " open" : ""}><summary>${rest.length} ${key.length ? "more " : ""}rules pass</summary><ul class="lrules">${rest.map(line).join("")}</ul></details>` : ""}`;
   }
-  return { units, cost, rail, rank, settle, reading, rules, bad };
+  return { units, cost, rail, rank, settle, follow, reading, rules, bad };
 })();
 globalThis.Flow = Flow;

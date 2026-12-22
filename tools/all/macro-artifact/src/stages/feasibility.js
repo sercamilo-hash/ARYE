@@ -1,6 +1,9 @@
 const num = (label, unit, min, max, step, value) => ({ label, unit, type: "number", min, max, step, value });
 const T = ["studio", "br1", "br2", "br3"], OFFICE = "Office assumption, to verify", TEAM = "Team analysis, to verify";
 
+let show = "low"; // which of the two heights is drawn; not a decision
+// The same floor area over every floor the height allows, none above what its yards permit.
+const level = (floors, target) => { let lo = 0, hi = Math.max(1, ...floors.map(f => f.zfa)); for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (floors.reduce((t, f) => t + Math.min(f.zfa, m), 0) < target) lo = m; else hi = m; } return floors.map(f => ({ ...f, used: Math.min(f.zfa, hi) })); };
 ArYe.stage("feasibility", {
   intro: "How much can be built, and what stops it from being more. The floor heights set here are used by every later stage.",
   inputs: {
@@ -51,7 +54,9 @@ ArYe.stage("feasibility", {
     const p = (id, name, value) => ({ op: "param", id: "feasibility." + id, target: "project", name, value });
     return [p("target_area", "Target ZFA", out.target_area), p("floors", "Estimated floors", out.floor_estimate), p("units", "Estimated units", out.unit_estimate)];
   },
-  render(el, { v, i, out }) {
+  render(el, ctx) {
+    const { v, i } = ctx; let { out } = ctx;
+    const real = ctx.all?.concept?.options?.find(q => q.key === ctx.inputs?.concept?.scheme)?.facts?.floors, tallOn = show === "tall" && out.low.floors < out.tall.floors; if (tallOn) out = { ...out, floors: level(out.floors, out.target_area) };
     const g = out.governs, pct = x => out.limit ? Math.round(x / out.limit * 100) : 0, spare = out.allowed - out.floor_estimate;
     const head = { far: "FAR is the limit", height: "Height is the limit", yards: "Yards and setbacks are the limit" }[g];
     const why = { far: `The FAR is used up on floor ${out.floor_estimate}. ${spare > 0 ? `Height allows ${spare} more floor${spare === 1 ? "" : "s"}, but no area is left.` : "It also reaches the last floor the height allows."}${out.spread ? ` The last ${U.n(out.spread)} sf would not fill another floor, so they are shared among the floors below.` : ""}`,
@@ -62,12 +67,13 @@ ArYe.stage("feasibility", {
     const typed = i.areas === "typed", C = o.core, shade = ["var(--bg)", "var(--mass1)", "var(--core)", "var(--core)", "var(--mass2)", "var(--spare)"], floorBar = typed ? `<p>${o.area_share.counted}% counts as ZFA and ${o.area_share.net}% is inside units, typed by hand.</p>` : `<div class="split" role="img" aria-label="${C.parts.map(([n, a]) => `${n} ${U.n(a / C.gross * 100)}%`).join(", ")}">${C.parts.map(([n, a], k) => `<i style="flex:${Math.max(0.01, a)} 1 0;background:${shade[k]}" title="${n}, ${U.n(a)} sf"></i>`).join("")}</div>
       <div class="scroll"><table class="num1 wrap1"><thead><tr><th>${U.n(C.gross)} sf gross</th><th>sf</th><th>Share</th></tr></thead><tbody>${C.parts.map(([n, a], k) => { return `<tr><td>${n}</td><td>${U.n(a)}</td><td>${U.n(a / C.gross * 100, 1)}%</td></tr>`; }).join("")}${C.out.map(([n, a]) => `<tr><td>Does not count: ${n.toLowerCase()}</td><td>−${U.n(a)}</td><td>${U.n(a / C.gross * 100, 1)}%</td></tr>`).join("")}<tr class="sum"><td>Counts as ZFA</td><td>${U.n(C.zfa)}</td><td>${U.n(C.counted, 1)}%</td></tr></tbody></table></div>`;
     const big = (a, b) => `<span><b>${a}</b>${b}</span>`;
-    el.innerHTML = `<div class="facts">${big(U.n(out.target_area) + " sf", i.goal === "max" ? "max ZFA by FAR" : "target ZFA")}${big(out.floor_estimate, `floors, of ${out.allowed} the height allows`)}${big(out.unit_estimate, `units, likely ${out.range[0]} to ${out.range[1]}`)}</div>
+    el.innerHTML = `<div class="facts">${big(U.n(out.target_area) + " sf", i.goal === "max" ? "max ZFA by FAR" : "target ZFA")}${big(tallOn ? out.allowed : out.floor_estimate, `floors, of ${out.allowed} the height allows`)}${big(out.unit_estimate, `units, likely ${out.range[0]} to ${out.range[1]}`)}</div>
       <div style="margin-top:26px;border-left:6px solid var(--ink);padding-left:14px"><h3>${head}</h3><p>${why}</p></div>
-      <h3 class="sub">Occupation that uses it all</h3><p>${occ}</p>
+      <h3 class="sub">Occupation that uses it all</h3>${o.floor_estimate && o.low.floors < o.tall.floors ? `<div class="vals" role="group" aria-label="Height of the building"><button class="btn" data-h="low" aria-pressed="${show !== "tall"}">Lowest</button><button class="btn" data-h="tall" aria-pressed="${show === "tall"}">Tallest</button></div>` : ""}<p>${occ}</p>${real ? `<p>The building in Concept has <b>${real} floors</b> now.</p>` : ""}
       <h3 class="sub">A typical floor with its real core</h3>${floorBar}
       <div class="fz" style="${ArYe.site.grid};margin-top:26px"><div><h3>ZFA on each floor</h3><div style="margin-top:10px"></div><p class="note">Bar length is floor area, not building width. Solid: used. Dashed: height allows it, FAR does not reach it.</p></div><div><h3>How much each limit allows</h3><div style="margin-top:10px"></div><p class="note">The project takes the smaller of the first two. The third shows what the yards cost.</p></div></div>
       <p class="note">Units: ${U.n(out.inside)} sf inside units, divided by ${U.n(out.average)} sf. That is the average of the four unit types in equal numbers, only to get an estimate. The Unit mix stage decides the real mix.</p>`;
+    el.querySelectorAll("[data-h]").forEach(b => { b.onclick = () => { show = b.dataset.h; this.render(el, ctx); el.querySelector(`[data-h="${show}"]`)?.focus({ preventScroll: true }); }; });
     const [stack, bars] = el.querySelector(".fz").children;
     ArYe.site.fit(stack.children[1], W => {
       const m = Math.max(1, ...out.floors.map(f => Math.max(f.zfa, f.used)));

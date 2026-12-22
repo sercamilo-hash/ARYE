@@ -8,15 +8,18 @@ const names = l => l.map(t => U.types[t]).join(", ");
 ArYe.stage("rules", {
   intro: "Choose which unit rules apply to the program. Every rule shows its source and stays \"to verify\" until a person approves it.",
   inputs: {
-    set: { label: "Unit size rules", type: "select", options: [["open", "Not chosen yet"], ["hpd", "HPD sizes"], ["uap", "UAP minimums, ZR 27-16"]], value: "open" },
+    set: { label: "Unit size rules", type: "select", options: [["open", "Not chosen yet"], ["hpd", "HPD sizes"], ["uap", "UAP minimums, ZR 27-16"], ["copied", "Copied from another project"]], value: "open" },
+    copied: { type: "hidden", value: {} },
     over: { label: "Largest unit above a UAP minimum, office assumption", unit: "%", type: "number", min: 0, max: 40, step: 1, value: 10 }
   },
   compute(v, i) {
+    const own = i.set === "copied" && T.every(t => i.copied?.sizes?.[t]?.min > 0 && i.copied.sizes[t].max >= i.copied.sizes[t].min) ? i.copied : null;
     const uap = i.set === "uap", unit_sizes = {}, isU = v.program === "UAP", checks = [];
-    for (const t of T) unit_sizes[t] = uap ? { min: UAP[t], max: Math.round(UAP[t] * (1 + i.over / 100)) } : { min: HPD[t][0], max: HPD[t][1] };
+    for (const t of T) unit_sizes[t] = own ? { min: own.sizes[t].min, max: own.sizes[t].max } : uap ? { min: UAP[t], max: Math.round(UAP[t] * (1 + i.over / 100)) } : { min: HPD[t][0], max: HPD[t][1] };
     const short = T.filter(t => HPD[t][1] < UAP[t]);
-    checks.push({ rule: "A person chose the unit size rules", measured: i.set === "open" ? "Not chosen. HPD sizes used for now" : uap ? "UAP minimums chosen" : "HPD sizes chosen", limit: "Chosen", ok: i.set !== "open", source: "Office process" });
-    if (isU && !uap) checks.push({ rule: "Largest HPD size reaches the UAP minimum", measured: short.length ? `Too small: ${names(short)}` : "All types reach it", limit: T.map(t => UAP[t]).join(", ") + " sf", ok: !short.length, source: `${US}, page missing, to verify. The two may measure differently` });
+    checks.push({ rule: "A person chose the unit size rules", measured: i.set === "open" ? "Not chosen. HPD sizes used for now" : own ? `Copied from ${own.from}` : i.set === "copied" ? "Nothing copied yet. HPD sizes used for now" : uap ? "UAP minimums chosen" : "HPD sizes chosen", limit: "Chosen", ok: i.set !== "open", source: "Office process" });
+    if (own) { const low = T.filter(t => own.sizes[t].min < (isU ? UAP[t] : HPD[t][0])); checks.push({ rule: "Copied ranges reach the minimum of this program", measured: low.length ? `Too small: ${names(low)}` : "All types reach it", limit: T.map(t => isU ? UAP[t] : HPD[t][0]).join(", ") + " sf", ok: !low.length, source: (isU ? US : HS) + ", page missing, to verify" }); }
+    if (isU && !uap && !own) checks.push({ rule: "Largest HPD size reaches the UAP minimum", measured: short.length ? `Too small: ${names(short)}` : "All types reach it", limit: T.map(t => UAP[t]).join(", ") + " sf", ok: !short.length, source: `${US}, page missing, to verify. The two may measure differently` });
     if (isU && uap) checks.push({ rule: "HPD sizes also apply to this project", measured: "Depends on the financing. Not known here", limit: T.map(t => HPD[t].join("-")).join(", ") + " sf", ok: null, source: HS + ", page missing, to verify" });
     if (!isU && uap) checks.push({ rule: "Rules match the program", measured: `UAP minimums used for ${v.program}`, limit: `Rules for ${v.program}`, ok: false, source: US + ", to verify" });
     if (v.program === "MIH") checks.push({ rule: "MIH minimum unit sizes", measured: "Rule not loaded", limit: "Missing", ok: null, source: "MIH source missing" });
