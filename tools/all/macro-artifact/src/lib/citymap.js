@@ -14,6 +14,8 @@ const CityMap = (() => {
   // ---- files ----
   let index, base = "city/"; const tiles = {};
   const get = async f => { const r = await fetch(base + f); if (!r.ok) throw Error(f + " " + r.status); return r.json(); };
+  // One square, alone or inside a file that joins several (tools/lot/city-map/join.py).
+  const packs = {}, square1 = (kind, key) => { if (!index.joined) return get(`${kind}-${key}.json`); const f = `${kind}-${key.split("-").map(n => Math.floor(n / index.joined)).join("-")}.json`; return (packs[f] ||= get(f).catch(e => { delete packs[f]; throw e; })).then(d => d[key]); };
   let live = false, folder = false; const known = new Map(), LIVE = 2000;
   const start = async () => { if (index) return index; live = !folder && await City.open() !== "saved"; if (!live) return index = await get("index.json");
     const shore = (await City.rows("boroughs", { where: "1=1", outFields: "OBJECTID", maxAllowableOffset: 120, geometryPrecision: 0 })).flatMap(([, r]) => r).filter(r => r.length > 8);
@@ -44,7 +46,7 @@ const CityMap = (() => {
   function lots(n) {
     const key = keyOf(n), t = tiles[key] || (tiles[key] = {});
     if (live) return t.lots || (t.lots = Promise.all([askLots(City.near(square(key))), askStreets(square(key))]).then(([l, s]) => { t.streets = s; return t.list = l; }).catch(e => { delete t.lots; throw e; }));
-    return t.lots || (t.lots = get(`lots-${key}.json`).then(d => {
+    return t.lots || (t.lots = square1("lots", key).then(d => {
       const o = corner(key);
       t.streets = d.streets.map(([name, width, line]) => { const pts = unpack(line, o); return { name, width, pts, box: box(pts) }; });
       t.list = d.lots.map(([bbl, house, name, rec, area, floors, year, use, ring], k) => { const r = unpack(ring, o); return { id: String(bbl), house, street: d.names[name], name: (house + " " + d.names[name]).trim() || `Block ${Math.floor(bbl / 1e4) % 1e5}, lot ${bbl % 1e4}`, record: Object.fromEntries(index.record.map((f, q) => [f, d.records[rec][q]])), area, floors, year, use, ring: r, box: box(r), key, k }; });
@@ -54,7 +56,7 @@ const CityMap = (() => {
   function buildings(n) {
     const key = keyOf(n), t = tiles[key];
     if (live) return t.buildings || (t.buildings = askSolid(square(key)).then(s => t.solid = s).catch(e => { delete t.buildings; throw e; }));
-    return t.buildings || (t.buildings = get(`buildings-${key}.json`).then(d => { const o = corner(key); t.solid = d.map(([k, height, ring]) => { const r = unpack(ring, o); return { lot: t.list[k].id, height, ring: r, box: box(r) }; }); return t.solid; }).catch(e => { delete t.buildings; throw e; }));
+    return t.buildings || (t.buildings = square1("buildings", key).then(d => { const o = corner(key); t.solid = d.map(([k, height, ring]) => { const r = unpack(ring, o); return { lot: t.list[k].id, height, ring: r, box: box(r) }; }); return t.solid; }).catch(e => { delete t.buildings; throw e; }));
   }
   const near = b => live ? Array.from({ length: Math.floor((b[2] - index.x0) / LIVE) - Math.floor((b[0] - index.x0) / LIVE) + 1 }, (_, i) => Math.floor((b[0] - index.x0) / LIVE) + i).flatMap(i => Array.from({ length: Math.floor((b[3] - index.y0) / LIVE) - Math.floor((b[1] - index.y0) / LIVE) + 1 }, (_, j) => `${i}-${Math.floor((b[1] - index.y0) / LIVE) + j}`)).filter(k => !k.startsWith("-") && !k.includes("--")) : index.tiles.map((t, n) => n).filter(n => meets(index.tiles[n].slice(1), b));
 

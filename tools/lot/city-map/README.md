@@ -14,6 +14,8 @@ From the repository folder:
     python3 tools/lot/city-map/make_map.py DOWNLOAD_FOLDER city
     python3 tools/lot/city-map/make_zoning.py DOWNLOAD_FOLDER city RELEASE_DATE
 
+If the host takes few files, `python3 tools/lot/city-map/join.py city joined` makes about 60 files instead of 390; use that folder as `city`.
+
 `RELEASE_DATE` is the date of the city's zoning districts, as YYYY-MM-DD.
 
 ## What you get
