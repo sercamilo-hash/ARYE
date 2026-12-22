@@ -498,5 +498,65 @@
   "change": "The drag goes on in the model, the animation plays once per stage and Play repeats it.",
   "state": "done",
   "why": "Checked on desk and phone"
+ },
+ {
+  "id": "C51",
+  "round": 10,
+  "critic": "page",
+  "where": "Overview, phone",
+  "what": "The Undo message covered the controls after each change.",
+  "change": "Undo is a word beside the drawing; a message appears only when an approval is lost.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C52",
+  "round": 10,
+  "critic": "page",
+  "where": "Overview, Concept and Unit mix",
+  "what": "A slider and the figure above it gave different values.",
+  "change": "Sliders stop at 100% of the mix and at the depth the lot allows.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C53",
+  "round": 10,
+  "critic": "page",
+  "where": "Overview",
+  "what": "Figures of stages nobody approved looked final.",
+  "change": "Preliminary is back under the title.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C54",
+  "round": 10,
+  "critic": "page",
+  "where": "Overview",
+  "what": "A change did not show what it cost.",
+  "change": "The value before stays in grey beside the new one, Concept shows units, and a later stage that starts to fail is named.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C55",
+  "round": 10,
+  "critic": "page",
+  "where": "Overview",
+  "what": "A failing check was only a count.",
+  "change": "The first rule that fails is named. Drawing the failing part in red and opening its check from the line stay as a proposal.",
+  "state": "proposed",
+  "why": "The rule is named; the red outline needs each check to say which part fails."
+ },
+ {
+  "id": "C56",
+  "round": 10,
+  "critic": "page",
+  "where": "Changes for Revit",
+  "what": "Four steps and seven actions when only one can be done.",
+  "change": "Compare opens after a file is saved; All and None appear from four stages up.",
+  "state": "done",
+  "why": ""
  }
 ]

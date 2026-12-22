@@ -60,7 +60,7 @@ function scheme(key, v, i) {
     q.west = west; q.east = east; q.blind = !seeW && !seeE; q.sides = q.w >= Shape.BOTH && (seeW === seeE || q.w > 52) ? "WE" : seeE || !seeW ? "E" : "W"; if (q.sides === "WE" && seeW !== seeE) q.half = seeW ? "east" : "west";
     q.ya = ny; q.yb = y0 + depth; q.yc = q.yb + q.d; const cw = i.corridor, sw = q.sides === "WE" ? (q.w - cw) / 2 : q.w - cw, cx = x0 + q.x + (q.sides.includes("W") ? sw : 0); q.cx = cx; q.sw = sw; q.stair = q.d > 40 ? Z.stair.w : 0;
     q.corridor = { x: R3(cx), y: R3(ny), w: R3(cw), d: R3(q.yc - ny) };
-    q.strips = []; for (const e of q.sides) { const free = e === "W" ? q.x < 0.01 && seeW : q.x + q.w > W - 0.01 && seeE, start = free ? ny : q.yb, cut = q.stair && e === (q.half ? (q.half === "west" ? "W" : "E") : q.sides[0]) ? q.stair : 0, len = q.yc - cut - start, wide = e === "W" ? x0 + q.x : cx + cw; if (len > 0.1) q.strips.push({ id: q.id + e, x: R3(wide), y: R3(start), w: R3(sw), d: R3(len), facade: e, turn: true, end: !cut }); if (!free) q.corner = [...(q.corner || []), { id: "corner-" + q.id + e, name: "Inside corner", x: R3(wide), y: R3(ny), w: R3(sw), d: R3(sd) }]; if (cut) { const w = Math.min(sw, Z.stair.d), x = e === "W" ? cx - w : wide, b = { x: R3(x), y: R3(q.yc - cut), w: R3(w), d: R3(cut) }; q.core = { id: "core-" + q.id, ...b, stairs: 1, lifts: 0, wing: q.id, stair: b }; if (sw - w > 0.05) q.corner = [...(q.corner || []), { id: "behind-" + q.id, name: "Storage", x: R3(e === "W" ? wide : wide + w), y: b.y, w: R3(sw - w), d: b.d }]; } }
+    q.strips = []; for (const e of q.sides) { const free = e === "W" ? q.x < 0.01 && seeW : q.x + q.w > W - 0.01 && seeE, start = free ? ny : q.yb, cut = q.stair && e === (q.half ? (q.half === "west" ? "W" : "E") : q.sides[0]) ? q.stair : 0, len = q.yc - cut - start, wide = e === "W" ? x0 + q.x : cx + cw; if (len > 0.1) q.strips.push({ id: q.id + e, x: R3(wide), y: R3(start), w: R3(sw), d: R3(len), facade: e, turn: true, end: !cut }); if (!free) q.corner = [...(q.corner || []), { id: "corner-" + q.id + e, name: "Inside corner", x: R3(wide), y: R3(ny), w: R3(sw), d: R3(sd) }]; if (cut) { const w = Math.min(sw, Z.stair.d), x = e === "W" ? cx - w : wide, b = { x: R3(x), y: R3(q.yc - cut), w: R3(w), d: R3(cut) }; q.core = { id: "core-wing-" + q.id, ...b, stairs: 1, lifts: 0, wing: q.id, stair: b }; if (sw - w > 0.05) q.corner = [...(q.corner || []), { id: "behind-" + q.id, name: "Storage", x: R3(e === "W" ? wide : wide + w), y: b.y, w: R3(sw - w), d: b.d }]; } }
   });
   };
   // Where a wing meets the bar there is no light, so elevators, their rooms and the stair of that end go there first.
@@ -270,7 +270,7 @@ ArYe.stage("concept", {
       ...out.first_volume.map((q, n) => ({ op: "mass", id: "concept.volume." + (n === 0 && q.from === 1 ? "base" : n < 2 ? "upper" : "upper-" + n), name: "First volume, floors " + q.from + "-" + q.to, ring: q.ring, z0: z(q.from - 1), z1: z(q.to) })),
       { op: "line", id: "concept.corridor", style: "corridor", ring: rect(c.x, c.y, c.w, c.d) },
       ...f.wings.map(q => ({ op: "line", id: "concept.corridor-" + q.id, style: "corridor", ring: rect(q.corridor.x, q.corridor.y, q.corridor.w, q.corridor.d) })),
-      ...out.cores.map(q => ({ op: "mass", id: "concept." + q.id, name: "Core " + q.id.slice(5), ring: rect(q.x, q.y, q.w, q.d), z0: 0, z1: top }))
+      ...out.cores.map(q => ({ op: "mass", id: "concept." + q.id, name: "Core " + q.id.slice(5).replace("-", " "), ring: rect(q.x, q.y, q.w, q.d), z0: 0, z1: top }))
     ];
   },
   render(el, ctx) {

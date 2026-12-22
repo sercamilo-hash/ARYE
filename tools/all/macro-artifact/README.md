@@ -63,7 +63,7 @@ Where a page cannot ask the city, put next to it a folder `city` made by `tools/
 
 ## If it fails
 - "Missing module": a stage in `process/stages.json` has no file in `src/stages/`.
-- "the file follows version ... the model has ...": the file was made for another state of the model. In **Changes for Revit**, paste that line under "Does Revit refuse the file?" and select **Match the model**, then download again. It shows up to five stages at a time, so repeat it if Revit names more. If the page says it did not make that version, use a new model.
+- "the file follows version ... the model has ...": the file was made for another state of the model. In **Changes for Revit**, paste that line under **Compare with Revit** and select **Compare**, then download again. It shows up to five stages at a time, so repeat it if Revit names more. If the page says it did not make that version, use a new model.
 - New or empty Revit model: select **Send everything to a new model** in Changes for Revit.
 - "Could not draw" or "Stage could not be calculated": read the failing check; it names the value to change.
 

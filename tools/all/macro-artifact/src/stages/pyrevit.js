@@ -22,7 +22,7 @@ ArYe.stage('pyrevit', {
   inputs: {
     build: { label: 'What Revit builds', type: 'select', options: [['full', 'Walls, slabs and rooms too'], ['study', 'Volumes and areas only']], value: 'full' }
   },
-  compute(v) {
+  compute(v, i) {
     const checks = [], add = (rule, measured, limit, ok, source) => checks.push({ rule, measured, limit, ok, source: source || 'Measured on the values received' });
     const z = v.levels.map(l => l.elevation), floors = Math.max(0, v.levels.length - 1), has = (what, n) => { if (!n) add(what, 'Nothing received', 'At least 1', false) ; return n > 0 };
     const all = v.units.floors.flatMap(f => f.units.map(u => ({ f, u }))), volumeAt = n => v.volume.find(q => n >= q.from && n <= q.to);
@@ -49,6 +49,7 @@ ArYe.stage('pyrevit', {
     }
     add('Applied inside Revit', 'The reader has not been run in Revit yet', 'Test on a copy of a model', null, 'apply_stage.py');
     const model = { schema: 'arye-revit/1', order: order().map(({ stage, after }) => ({ stage, after })), counts: { surroundings: (v.surroundings?.buildings || []).length, levels: v.levels.length, volumes: v.volume.length, cores: v.cores.length, floors, units: v.units.totals.all, unit_types: v.units.floors.length } };
+    if (i.build !== 'study') for (const o of Walls.ops(v)) model.counts[o.op + 's'] = (model.counts[o.op + 's'] || 0) + (o.floors[1] - o.floors[0] + 1) * (o.lines || o.points || [0]).length;
     return { model, checks };
   },
   revit(v, i, out) {
@@ -57,7 +58,7 @@ ArYe.stage('pyrevit', {
   },
   render(el, ctx) {
     const { v, out } = ctx, c = out.model.counts, open = ctx.pending.filter(n => n !== PROCESS.stages.find(t => t.id === 'pyrevit').name).length;
-    const big = [[c.floors, 'floors'], [c.units, 'unit areas'], [c.unit_types, c.unit_types === 1 ? 'floor plan' : 'different floor plans'], [c.cores, c.cores === 1 ? 'core' : 'cores']]; if (c.surroundings) big.push([c.surroundings, 'existing buildings around']);
+    const big = [[c.floors, 'floors'], [c.units, 'unit areas'], [c.unit_types, c.unit_types === 1 ? 'floor plan' : 'different floor plans'], [c.cores, c.cores === 1 ? 'core' : 'cores']]; if (c.walls) big.push([c.walls, 'walls'], [c.rooms, 'rooms']); if (c.surroundings) big.push([c.surroundings, 'existing buildings around']);
     el.innerHTML = `<div class="facts">${big.map(([n, t]) => `<span><b>${U.n(n)}</b>${t}</span>`).join('')}</div>
       
       ${open ? `<p style="margin-top:14px"><b>${quantity(open, 'earlier stage')} still to approve.</b> Only approved stages go to Revit.</p>` : ''}

@@ -227,7 +227,7 @@ function envelope(plan, cut, v, i, out) {
   const ring = v.boundary.ring, K = out.core, xs = ring.map(p => p[0]), ys = ring.map(p => p[1]), X0 = Math.min(...xs), w = Math.max(...xs), d = Math.max(...ys), Y0 = Math.min(...ys), F = out.fronts, east = F.find(s => s.side === "E"), corner = !!east, main = F[0]?.name || "Street", L = out.low, H = i.max_height > i.base_height ? out.high : null, none = "Nothing left to build";
   ArYe.site.fit(plan, W => {
     const S = ArYe.site.sheet(W, { x0: X0, x1: w, y0: Y0, y1: d }, { l: 6, r: corner ? 30 : 6, t: 34, b: 34 }, 340, "Plan of the permitted envelope");
-    S.raw(`<polygon points="${ring.map(p => S.X(p[0]) + "," + S.Y(p[1])).join(" ")}" fill="none" stroke="var(--unit)" stroke-width="2.5"/>`);
+    S.raw(`<polygon points="${ring.map(p => S.X(p[0]) + "," + S.Y(p[1])).join(" ")}" fill="none" stroke="var(--prop)" stroke-width="2.5"/>`);
     if (L) {
       S.rect(L[0][0], L[0][1], L[2][0], L[2][1], { fill: "var(--mass1)", stroke: "var(--ink)" });
       if (H) S.rect(H[0][0], H[0][1], H[2][0], H[2][1], { fill: "var(--mass2)", stroke: "var(--ink)", dash: 1 });
