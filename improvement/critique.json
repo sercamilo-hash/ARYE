@@ -258,5 +258,15 @@
   "change": "Leave one, once the viewer has grips.",
   "state": "open",
   "why": "Needs grips in the viewer"
+ },
+ {
+  "id": "C27",
+  "round": 3,
+  "critic": "architect",
+  "where": "Blocking, rooms",
+  "what": "The office frontage of 9 ft for a bedroom leaves living rooms near 9.4 ft, and three baths in a 3BR come from one study only.",
+  "change": "The office confirms bedroom width, smallest rooms and number of baths by type.",
+  "state": "proposed",
+  "why": "Decision of a person"
  }
 ]

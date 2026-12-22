@@ -209,7 +209,7 @@ function build(P, sol, v) {
   }
   // Doors next to the wet wall; the street door moves when it would face a rear door.
   for (const p of P.plates) for (const wing of new Set(P.groups.map(g => g.strip.turn ? g.strip.id[0] : ""))) { const gs = P.groups.filter(g => g.plates.includes(p.id) && (g.strip.turn ? g.strip.id[0] : "") === wing), rear = gs.filter(g => !g.S).flatMap(g => done.get(g).units), str = gs.filter(g => g.S).flatMap(g => done.get(g).units);
-    const spot = u => { const a = u.x + u.wl + 2.5, b = u.x + u.w - u.wr - 2.5; return u.wet === "L" ? [a, b, (a + b) / 2, a + 3, b - 3] : [b, a, (a + b) / 2, b - 3, a + 3]; };
+    const spot = u => { const a = u.x + u.wl + 2.5, b = u.x + u.w - u.wr - 2.5, in5 = b - a > 5; /* past the bath on the wet wall, where Rooms puts the entry */ return u.wet === "L" ? [in5 ? a + 5 : a, a, b, (a + b) / 2, a + 3, b - 3] : [in5 ? b - 5 : b, b, a, (a + b) / 2, b - 3, a + 3]; };
     rear.forEach(u => { if (!u.door[0]) u.door = [r3(spot(u)[0]), u.y]; });
     str.forEach(u => { if (!u.door[0]) { const s = spot(u).filter(x => x >= u.x + u.wl + 1.5 && x <= u.x + u.w - u.wr - 1.5), far = x => Math.min(99, ...rear.map(q => Math.abs(q.door[0] - x))); u.door = [r3(s.find(x => far(x) >= 4) ?? s.sort((a, b) => far(b) - far(a))[0] ?? u.x + u.w / 2), r3(u.y + u.d)]; } }); }
   // On a plan that follows the lot the corridor can end before the last unit does: its door stays on the corridor.
@@ -285,7 +285,8 @@ ArYe.stage("blocking", {
     if (walk !== null) add("Unit door to the nearest stair, longest", ft(walk) + " along the corridor", "Limit not loaded", null, "NYC Building Code ch. 10, team to add. The walk inside the unit is not included");
     { const N = P.groups.filter(g => !g.S && !g.strip.turn), top = P.plates.at(-1).to, whole = N.filter(g => g.n >= top - 1), n = q => q.reduce((t, g) => t + g.strip.w, 0); if (N.length) add("Rear units repeat on every floor", U.n(n(whole) / n(N) * 100) + "% of the rear", "As much as possible", n(whole) >= n(N) - 0.1 ? true : null, "Office preference: pipes and ducts go straight down, so shafts and their deductions stay the same on every floor"); }
     add("Doors facing each other across the corridor", o.facts.facing + " units", "No limit set", null, "Office judgement");
-    add("Bedrooms, windows, light and air, accessibility", "", "", null, "Rooms are not drawn yet");
+    { const L = all.map(q => Rooms.of(q.u)), ok = L.filter(q => !q.short.length).length; add("Rooms fit inside the units", `${ok} of ${L.length} units drawn`, "All units", null, Rooms.SOURCE); }
+    add("Light and air, accessibility", "", "", null, "Not measured yet. The rules are not loaded");
     const typical_floors = P.plates.map(p => ({ id: p.id, from: p.from, to: p.to, ring: p.ring, ...(p.plain ? { plain: p.plain, dormers: p.dormers, bumps: p.bumps } : {}), height: p.height, gross: Math.round(Shape.area(p.ring) * 10) / 10 }));
     return { units: { ...o.units, corridor: F.corridor, wings: F.wings || [], rooms: [...(F.rooms || []), ...o.stores.map((z, n) => ({ id: "store-" + (n + 1), name: "Storage", x: z.x, y: z.y, w: z.w, d: z.d, from: Math.min(...P.plates.filter(p => z.plates.includes(p.id)).map(p => p.from)), to: Math.max(...P.plates.filter(p => z.plates.includes(p.id)).map(p => p.to)) }))] }, typical_floors, options, checks };
   },
