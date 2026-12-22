@@ -61,13 +61,13 @@ const CityMap = (() => {
   const near = b => live ? Array.from({ length: Math.floor((b[2] - index.x0) / LIVE) - Math.floor((b[0] - index.x0) / LIVE) + 1 }, (_, i) => Math.floor((b[0] - index.x0) / LIVE) + i).flatMap(i => Array.from({ length: Math.floor((b[3] - index.y0) / LIVE) - Math.floor((b[1] - index.y0) / LIVE) + 1 }, (_, j) => `${i}-${Math.floor((b[1] - index.y0) / LIVE) + j}`)).filter(k => !k.startsWith("-") && !k.includes("--")) : index.tiles.map((t, n) => n).filter(n => meets(index.tiles[n].slice(1), b));
 
   // ---- search ----
-  const LONG = { ST: "STREET", STR: "STREET", AVE: "AVENUE", AV: "AVENUE", RD: "ROAD", BLVD: "BOULEVARD", BL: "BOULEVARD", PL: "PLACE", DR: "DRIVE", CT: "COURT", LN: "LANE", PKWY: "PARKWAY", PKY: "PARKWAY", TER: "TERRACE", SQ: "SQUARE", HWY: "HIGHWAY", EXPY: "EXPRESSWAY", TPKE: "TURNPIKE", E: "EAST", W: "WEST", N: "NORTH", S: "SOUTH" };
+  const LONG = { BWAY: "BROADWAY", BDWY: "BROADWAY", ST: "STREET", STR: "STREET", AVE: "AVENUE", AV: "AVENUE", RD: "ROAD", BLVD: "BOULEVARD", BL: "BOULEVARD", PL: "PLACE", DR: "DRIVE", CT: "COURT", LN: "LANE", PKWY: "PARKWAY", PKY: "PARKWAY", TER: "TERRACE", SQ: "SQUARE", HWY: "HIGHWAY", EXPY: "EXPRESSWAY", TPKE: "TURNPIKE", E: "EAST", W: "WEST", N: "NORTH", S: "SOUTH" };
   const NTH = { FIRST: 1, SECOND: 2, THIRD: 3, FOURTH: 4, FIFTH: 5, SIXTH: 6, SEVENTH: 7, EIGHTH: 8, NINTH: 9, TENTH: 10, ELEVENTH: 11, TWELFTH: 12 };
   // A typed address -> { house, street, boro }. A letter alone after AVENUE is a name, not a direction.
   function read(text) {
     let t = " " + text.toUpperCase().replace(/[.'’]/g, "").replace(/[,#]/g, " , ").replace(/\s+/g, " ").trim() + " ", boro = 0;
     const digits = text.replace(/\D/g, "");
-    if (/^[\d\s,.-]+$/.test(text) && digits.length === 10) return { bbl: digits };
+    if (/^[\d\s,.-]+$/.test(text) && digits.length === 10) return { bbl: digits }; const three = text.trim().match(/^([1-5])[-\s,/]+(\d{1,5})[-\s,/]+(\d{1,4})$/); if (three) return { bbl: three[1] + three[2].padStart(5, "0") + three[3].padStart(4, "0") };
     const lot = t.match(/(?:^|BLOCK) (\d{1,5}) ?,? LOTS? (\d{1,4}) /);
     BORO.forEach((b, k) => { if (k && new RegExp(`(?:${lot ? "" : "\\S"}) ${b.toUpperCase()} (?!PARK|RIVER)`).test(t)) boro = k; }); if (/ (NEW YORK|NEW YORK CITY|MANHATTAN) (, )?NY /.test(t) && !boro) boro = 1;
     if (lot) return { block: +lot[1], lot: +lot[2], boro };
@@ -103,6 +103,29 @@ const CityMap = (() => {
     if (!q.house) return { exact: true, lots: [], street: found };
     return pickHouse(q, found);
   }
+  // Addresses that fit what is typed so far, real ones, each with its lot. each(list) is called again as more squares load.
+  async function suggest(text, each = () => {}) {
+    await start(); const q = read(text), out = [], seen = new Set(), nice = (house, street, b) => `${house} ${street}, ${BORO[b]}`.trim();
+    const put = (l, close) => { if (out.length < 7 && !seen.has(l.id)) { seen.add(l.id); out.push({ text: nice(l.house, l.street, l.id[0]), note: close ? "Closest number" : "", id: l.id, lot: l }); } };
+    if (q.bbl || q.block) { (await find(text)).lots.slice(0, 5).forEach(l => out.push({ text: `${l.name}, ${BORO[l.id[0]]}`, note: `Block ${+l.id.slice(1, 6)}, lot ${+l.id.slice(6)}`, id: l.id, lot: l })); each(out); return out; }
+    if (!q.street || (q.street.length < 2 && !q.house)) return out;
+    if (live) {
+      if (City.way === "live") try { const r = await fetch("https://geosearch.planninglabs.nyc/v2/autocomplete?" + new URLSearchParams({ text })), d = await r.json(); for (const f of d.features || []) { const p = f.properties, id = p.addendum?.pad?.bbl; if (id && !seen.has(id) && out.length < 7) { seen.add(id); out.push({ text: p.label.replace(/, NY, USA$/, ""), note: `Block ${+id.slice(1, 6)}, lot ${+id.slice(6)}`, id }); } } } catch {}
+      if (!out.length) { const safe = q.street.replace(/[^A-Z0-9 -]/g, "").replace(/\b(\d+)\b/, "$1%"); for (const [a] of await City.rows("lots", { where: `Address LIKE '${q.house}% ${safe}%'${q.boro ? ` AND BoroCode=${q.boro}` : ""}`, outFields: "BBL,Address", returnGeometry: "false" })) { const id = String(Math.round(a.BBL)), [h, s] = number(a.Address); if (out.length < 7 && !seen.has(id)) { seen.add(id); out.push({ text: nice(h, s, id[0]), note: `Block ${+id.slice(1, 6)}, lot ${+id.slice(6)}`, id }); } } }
+      each(out); return out;
+    }
+    // The last word may be half typed: "gold s" is GOLD STREET before it is GOLD SOUTH.
+    const typed = text.toUpperCase().split(",")[0].trim().split(/\s+/).at(-1), half = q.street.replace(/\S+$/, typed), hits = [];
+    for (const n of [...streets(q, 40), ...(half !== q.street ? streets({ ...q, street: half }, 40) : [])]) if (!hits.includes(n)) hits.push(n);
+    if (!hits.length) hits.push(...index.names.filter(([b, n]) => (!q.boro || b === q.boro) && n.includes(" " + q.street)).sort((a, b) => a[1].length - b[1].length).slice(0, 6));
+    if (!q.house) { out.push(...hits.slice(0, 7).map(([b, n]) => ({ text: `${n}, ${BORO[b]}`, note: "Street", street: true }))); each(out); return out; }
+    const near1 = [];
+    for (const [b, name, ns] of hits.slice(0, 6)) {
+      const on = (await Promise.all(ns.map(lots))).flat().filter(l => +l.id[0] === b && l.street === name && l.house), fit = on.filter(l => l.house.startsWith(q.house)).sort((a, c) => a.house.length - c.house.length || a.house.localeCompare(c.house, "en", { numeric: true }));
+      fit.slice(0, 4).forEach(l => put(l)); if (!fit.length) near1.push(...pickHouse(q, on).lots.slice(0, 2)); each(out); if (out.length >= 7) break;
+    }
+    if (out.length < 3) near1.forEach(l => put(l, true)); each(out); return out;
+  }
   function pickHouse(q, found) {
     const same = found.filter(l => l.house === q.house); if (same.length) return { exact: true, lots: same };
     const val = h => { const p = h.match(/\d+/g).map(Number); return p.length > 1 ? p[0] * 1000 + p[1] : p[0]; }, want = val(q.house), by = {};
@@ -110,6 +133,13 @@ const CityMap = (() => {
     return { exact: false, lots: Object.values(by).sort((a, b) => a.after - b.after || a.far - b.far).map(x => x.l) };
   }
 
+  // The sides of a lot as the tax map gives them: a curve, or points almost on a line, count as one side. a and b are its ends.
+  function sides(ring) {
+    const E = pairs(ring).map(([a, b]) => ({ a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]), t: Math.atan2(b[1] - a[1], b[0] - a[0]) })).filter(e => e.len > 0), turn = (p, q) => Math.abs(((q.t - p.t) * 180 / Math.PI + 540) % 360 - 180), soft = (p, q) => turn(p, q) < (Math.min(p.len, q.len) < 15 ? 12 : 3);
+    let s = E.findIndex((e, k) => !soft(E.at(k - 1), e)); if (s < 0) s = 0; const out = [];
+    for (let k = 0; k < E.length; k++) { const e = E[(s + k) % E.length], last = E[(s + k - 1 + E.length) % E.length]; if (k && soft(last, e)) { const o = out.at(-1); o.b = e.b; o.len += e.len; } else out.push({ a: e.a, b: e.b, len: e.len }); }
+    return out.map(q => ({ ...q, len: Math.round(q.len * 10) / 10 }));
+  }
   // ---- a site for the project: same rules as tools/lot/nyc-lot/fetch_lot.py ----
   function site(subject, all, solid, lines, version) {
     const [ox, oy] = subject.ring[0], move = r => r.map(([x, y]) => [r3(x - ox), r3(y - oy)]);
@@ -159,11 +189,11 @@ const CityMap = (() => {
 
   // ---- the map on the page ----
   const kind = d => !d ? "" : /^R/.test(d) ? "r" : /^C/.test(d) ? "c" : /^M/.test(d) ? "m" : "p";
-  let see = null, zones = false, asked = "", lastPick = null; // how it is seen; not a decision
-  function open(el, { chosen, use }) {
-    el.innerHTML = `<form class="mapfind" role="search"><input type="search" name="q" autocomplete="off" placeholder="Address, or block and lot" aria-label="Find a lot by address, BBL, or block and lot" value="${U.esc(asked)}"><button class="btn main">Find</button></form><div class="mapsay" role="status"></div>
-      <div class="citymap"><canvas tabindex="0" role="application" aria-label="Map of New York City lots. Drag to move, plus and minus to zoom, Enter chooses the lot in the middle."></canvas><div class="mapkeys"><button type="button" class="btn" data-z="1.7" aria-label="Zoom in">+</button><button type="button" class="btn" data-z=".59" aria-label="Zoom out">−</button></div><button type="button" class="btn mapzone" aria-pressed="${zones}">Zoning colors</button><p class="mapkey"${zones ? "" : " hidden"}>${[["studio", "Residence"], ["br2", "Commercial"], ["br1", "Manufacturing"]].map(([c, n]) => `<span><span class="sw" style="background:var(--${c})"></span>${n}</span>`).join("")}</p><div class="mapcard" hidden></div></div>`;
-    const cv = el.querySelector("canvas"), g = cv.getContext("2d"), say = el.querySelector(".mapsay"), card = el.querySelector(".mapcard"), form = el.querySelector("form"); let W, H, ratio, due = 0, alive = true, picked = lastPick, wait = new Set();
+  let see = null, zones = false, asked = "", lastPick = null, group = null; // how it is seen; not a decision
+  function open(el, { chosen, use, ask = () => {} }) {
+    el.innerHTML = `<form class="mapfind" role="search"><span class="mapask"><input type="search" name="q" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="lotlist" aria-autocomplete="list" placeholder="Address, or block and lot" aria-label="Find a lot by address, BBL, or block and lot" value="${U.esc(asked)}"><ul id="lotlist" class="mapopts" role="listbox" aria-label="Suggested addresses" hidden></ul></span><button class="btn main">Find</button></form><div class="mapsay" role="status"></div>
+      <div class="citymap"><canvas tabindex="0" role="application" aria-label="Map of New York City lots. Drag to move, plus and minus to zoom, Enter chooses the lot in the middle."></canvas><div class="mapkeys"><button type="button" class="btn" data-z="1.7" aria-label="Zoom in">+</button><button type="button" class="btn" data-z=".59" aria-label="Zoom out">−</button></div><div class="maptools"><button type="button" class="btn mapzone" aria-pressed="${zones}">Zoning colors</button><button type="button" class="btn mapmany" aria-pressed="${!!group}">Select several lots</button></div><p class="mapkey"${zones ? "" : " hidden"}>${[["studio", "Residence"], ["br2", "Commercial"], ["br1", "Manufacturing"]].map(([c, n]) => `<span><span class="sw" style="background:var(--${c})"></span>${n}</span>`).join("")}</p><div class="mapcard" hidden></div></div>`;
+    const cv = el.querySelector("canvas"), g = cv.getContext("2d"), say = el.querySelector(".mapsay"), card = el.querySelector(".mapcard"), form = el.querySelector("form"); let W, H, ratio, due = 0, alive = true, picked = lastPick, own = [], wait = new Set();
     const css = n => { const d = document.createElement("i"); d.style.color = `var(--${n})`; cv.parentNode.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
     let C; const colors = () => { C = Object.fromEntries(["bg", "ink", "soft", "line", "fill", "unit", "studio", "br2", "br1", "mass1", "mass2"].map(n => [n, css(n)])); };
     const X = x => (x - see.x) * see.s + W / 2, Y = y => H / 2 - (y - see.y) * see.s, back = (px, py) => [see.x + (px - W / 2) / see.s, see.y - (py - H / 2) / see.s];
@@ -184,7 +214,16 @@ const CityMap = (() => {
         if (solid) { g.beginPath(); for (const t of list) for (const b of t.solid || []) if (meets(b.box, v)) trace(b.ring); g.fillStyle = C.mass2; g.fill(); g.lineWidth = .6; g.strokeStyle = C.soft; g.stroke(); }
       } else { g.beginPath(); index.main.forEach(m => trace(m.pts, false)); g.strokeStyle = C.mass2; g.lineWidth = 1.2; g.stroke(); }
       const mark = (l, color) => { g.beginPath(); trace(l.ring); g.lineWidth = 3; g.strokeStyle = color; g.stroke(); if ((l.box[2] - l.box[0]) * see.s < 14) { g.beginPath(); g.arc(X((l.box[0] + l.box[2]) / 2), Y((l.box[1] + l.box[3]) / 2), 9, 0, 7); g.stroke(); } };
-      if (picked) mark(picked, C.unit);
+      const whole = !group && own.length > 1 && union(own.map(l => l.ring)); if (whole) { g.beginPath(); trace(whole); g.lineWidth = 3.5; g.strokeStyle = C.unit; g.stroke(); } else own.forEach(l => l.id !== picked?.id && mark(l, C.ink));
+      if (group) { for (const l of group.values()) { g.beginPath(); trace(l.ring); g.globalAlpha = .12; g.fillStyle = C.unit; g.fill(); g.globalAlpha = 1; g.lineWidth = 1.2; g.strokeStyle = C.unit; g.stroke(); } const r = group.size && union([...group.values()].map(l => l.ring)); if (r) { g.beginPath(); trace(r); g.lineWidth = 3.5; g.stroke(); } else for (const l of group.values()) mark(l, C.unit); }
+      else if (picked && !(whole && own.some(l => l.id === picked.id))) mark(picked, C.unit);
+      // Sides in feet, inside each lot, and the lot number in the middle, as on the tax map.
+      if (see.s > .55) {
+        const set = group ? [...group.values()] : picked ? (own.length > 1 && own.some(l => l.id === picked.id) ? own : [picked]) : [], chosenIds = new Set(set.map(l => l.id)), joined = set.length > 1 && union(set.map(l => l.ring));
+        const side = (S, strong) => { g.font = `${strong ? "600 13" : "400 11"}px 'Instrument Sans',system-ui,sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; for (const q of S) { const ax = X(q.a[0]), ay = Y(q.a[1]), bx = X(q.b[0]), by = Y(q.b[1]), L = Math.hypot(bx - ax, by - ay), text = String(q.len), w = g.measureText(text).width; if (q.len < 1 || L < w + 8) continue; const off = strong ? 11 : 8, x = (ax + bx) / 2 + (by - ay) / L * off, y = (ay + by) / 2 - (bx - ax) / L * off; if (x < 0 || y < 0 || x > W || y > H) continue; let r = Math.atan2(by - ay, bx - ax); if (Math.abs(r) > Math.PI / 2 + .01) r += Math.PI; g.save(); g.translate(x, y); g.rotate(r); g.lineWidth = 3; g.strokeStyle = C.bg; g.strokeText(text, 0, 0); g.fillStyle = strong ? C.ink : C.soft; g.fillText(text, 0, 0); g.restore(); } };
+        for (const t of list) for (const l of t.list) { if (!meets(l.box, v)) continue; const strong = chosenIds.has(l.id); if (!(strong && joined)) side(l.sides ||= sides(l.ring), strong); const no = String(+l.id.slice(6)), x = X((l.box[0] + l.box[2]) / 2), y = Y((l.box[1] + l.box[3]) / 2); if ((l.box[2] - l.box[0]) * see.s > 60 && (l.box[3] - l.box[1]) * see.s > 60) { g.font = "600 13px 'Instrument Sans',system-ui,sans-serif"; g.lineWidth = 3; g.strokeStyle = C.bg; g.strokeText(no, x, y); g.fillStyle = strong ? C.ink : C.soft; g.fillText(no, x, y); } }
+        if (joined) side(sides(joined), true);
+      }
       // Names: straight pieces long enough for the text, each name once per part of the screen.
       g.font = "600 13px 'Instrument Sans',system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; const taken = [];
       const write = (text, a, b) => { const x = (X(a[0]) + X(b[0])) / 2, y = (Y(a[1]) + Y(b[1])) / 2, L = Math.hypot(X(b[0]) - X(a[0]), Y(b[1]) - Y(a[1])), w = g.measureText(text).width; if (L < w + 10 || x < 10 || y < 10 || x > W - 10 || y > H - 10 || taken.some(t => Math.hypot(t[0] - x, t[1] - y) < (t[2] === text ? 260 : 46))) return; taken.push([x, y, text]); let r = Math.atan2(Y(b[1]) - Y(a[1]), X(b[0]) - X(a[0])); if (Math.abs(r) > Math.PI / 2) r += Math.PI; g.save(); g.translate(x, y); g.rotate(r); g.lineWidth = 4; g.strokeStyle = C.bg; g.strokeText(text, 0, 0); g.fillStyle = C.ink; g.fillText(text, 0, 0); g.restore(); };
@@ -195,14 +234,26 @@ const CityMap = (() => {
     }
     const fit = () => { W = cv.clientWidth; H = cv.clientHeight; ratio = Math.min(2, devicePixelRatio || 1); cv.width = W * ratio; cv.height = H * ratio; redraw(); };
     const zoom = (k, px = W / 2, py = H / 2) => { const p = back(px, py), s = Math.max(.0017, Math.min(4, see.s * k)); see = { s, x: p[0] - (px - W / 2) / s, y: p[1] + (py - H / 2) / s }; redraw(); };
+    const load = async (b, ids) => { const t = b.textContent; b.disabled = true; b.textContent = "Loading"; try { const ls = (await Promise.all(ids.map(async id => group?.get(id) || (picked?.id === id ? picked : (await find(id)).lots[0])))).filter(Boolean), s = await build(ls); group = null; use(s); } catch (e) { b.disabled = false; b.textContent = t; say.textContent = /touch/.test(e.message) ? e.message : "The lot did not load. Check the connection and try again."; } };
+    // Several lots as one zoning lot: every tap adds a lot or takes it out.
+    function many() {
+      const L = [...group.values()], ring = L.length && union(L.map(l => l.ring)), by = L.reduce((o, l) => { const d = [l.record.ZoneDist1, l.record.ZoneDist2].filter(Boolean).join(" / ") || "no district"; o[d] = (o[d] || 0) + l.area; return o; }, {}), ds = Object.entries(by); el.querySelector(".mapmany").setAttribute("aria-pressed", "true"); card.hidden = false;
+      card.innerHTML = `<div aria-live="polite"><b>${L.length ? `${L.length} lot${L.length > 1 ? "s" : ""}, ${U.n(L.reduce((s, l) => s + l.area, 0))} sf` : "Tap the lots to join"}</b>${L.length ? `<span>${U.esc(ds.map(([d, a]) => ds.length > 1 ? `${d}: ${U.n(a)} sf` : d).join(", "))}</span>${ring ? `<span>${dims(ring)}</span>` : ""}<span class="maplots">${L.map(l => `<button type="button" class="btn" data-out="${l.id}" aria-label="Take out ${U.esc(l.name)}">${U.esc(l.name)} ✕</button>`).join("")}</span>` : ""}${L.length > 1 && !ring ? `<span class="bad">These lots do not touch along a side, or they leave a hole. Add the lot between them.</span>` : ""}</div><p class="bar"><button type="button" class="btn main" data-join ${ring ? "" : "disabled"}>${L.length > 1 ? "Use as one zoning lot" : "Use this lot"}</button><button type="button" class="btn" data-stop>Cancel</button></p>`;
+      ask({ label: L.length > 1 ? `Use ${L.length} lots as one zoning lot` : L.length ? "Use this lot" : "Tap the lots to join", go: ring ? b => load(b, L.map(l => l.id)) : null });
+      card.querySelector("[data-join]").onclick = e => load(e.target, L.map(l => l.id)); card.querySelector("[data-stop]").onclick = () => several(false);
+      card.querySelectorAll("[data-out]").forEach(b => b.onclick = () => { group.delete(b.dataset.out); many(); }); redraw();
+    }
+    const several = (on, first = []) => { say.textContent = ""; if (on) { group = new Map(first.map(l => [l.id, l])); many(); } else { group = null; el.querySelector(".mapmany").setAttribute("aria-pressed", "false"); card.hidden = true; ask(null); if (picked) show(picked); redraw(); } };
+    const dims = ring => { const S = sides(ring).filter(q => q.len >= 1); return `Sides: ${S.slice(0, 8).map(q => q.len).join(", ")}${S.length > 8 ? ` and ${S.length - 8} more` : ""} ft <span class="soft">from city lot data, not a survey</span>`; };
+    const center = l => { see = { x: (l.box[0] + l.box[2]) / 2, y: (l.box[1] + l.box[3]) / 2, s: Math.max(.6, Math.min(2.2, .38 * Math.min(W, H) / Math.max(l.box[2] - l.box[0], l.box[3] - l.box[1]))) }; };
     function show(l, move) {
-      picked = lastPick = l; if (move) see = { x: (l.box[0] + l.box[2]) / 2, y: (l.box[1] + l.box[3]) / 2, s: Math.max(.45, Math.min(1.2, .3 * W / Math.max(l.box[2] - l.box[0], l.box[3] - l.box[1]))) };
-      const r = l.record, mine = String(chosen()).split("+"), now = mine.includes(l.id), more = !now && /^\d{10}$/.test(mine[0]); card.hidden = false; if (move && asked) requestAnimationFrame(() => card.scrollIntoView({ block: "nearest" }));
-      const head = `<b>${U.esc(l.name)}</b><span>${BORO[l.id[0]]}, block ${+l.id.slice(1, 6)}, lot ${+l.id.slice(6)}</span>`, tell = x => card.querySelector("div").innerHTML = head + x, first = `<span>${U.n(l.area)} sf, ${U.esc([r.ZoneDist1, r.ZoneDist2, r.Overlay1].filter(Boolean).join(" / ") || "no district")}</span>`;
-      card.innerHTML = `<div></div><p class="bar"><button type="button" class="btn main" data-one${now ? " disabled" : ""}>${now ? (mine.length > 1 ? `One of ${mine.length} project lots` : "Project lot") : "Use this lot"}</button>${more ? '<button type="button" class="btn" data-more-lot>Add to the project lot</button>' : now && mine.length > 1 ? '<button type="button" class="btn" data-less>Take it out</button>' : ""}</p>`; tell(first + "<span>Asking the city about zoning</span>");
+      if (group) { if (move) { center(l); group.set(l.id, l); } else if (!group.delete(l.id)) group.set(l.id, l); return many(); }
+      picked = lastPick = l; if (move) center(l);
+      const r = l.record, mine = String(chosen()).split("+"), now = mine.includes(l.id); card.hidden = false; if (move && asked) requestAnimationFrame(() => card.scrollIntoView({ block: "nearest" }));
+      const head = `<b>${U.esc(l.name)}</b><span>${BORO[l.id[0]]}, block ${+l.id.slice(1, 6)}, lot ${+l.id.slice(6)}</span>`, tell = x => card.querySelector("div").innerHTML = head + `<span class="dims">${dims(l.ring)}</span>${now && own.length > 1 ? `<span><strong>Zoning lot of ${own.length} lots, ${U.n(own.reduce((s, q) => s + q.area, 0))} sf</strong></span>` : ""}` + x, first = `<span>${U.n(l.area)} sf, ${U.esc([r.ZoneDist1, r.ZoneDist2, r.Overlay1].filter(Boolean).join(" / ") || "no district")}</span>`;
+      card.innerHTML = `<div></div><p class="bar"><button type="button" class="btn main" data-one${now ? " disabled" : ""}>${now ? (mine.length > 1 ? `One of ${mine.length} project lots` : "Project lot") : "Use this lot"}</button><button type="button" class="btn" data-more-lot>${now && mine.length > 1 ? "Change the lots" : "Add more lots"}</button>${now ? "" : '<button type="button" class="btn" data-no>Cancel</button>'}</p>`; tell(first + "<span>Asking the city about zoning</span>");
       City.facts(l.ring, [l.id]).then(c => { if (picked !== l) return; const pc = q => q.map(d => `${d.name}${q.length > 1 || d.share < .99 ? ` ${U.n(d.share * 100)}%` : ""}`).join(", "); tell(`<span>${U.n(l.area)} sf, ${U.esc(pc(c.district) || "no district")}${c.overlay.length ? ", overlay " + U.esc(pc(c.overlay)) : ""}</span><span>${c.special.length ? U.esc(c.special.map(s => s.name).join(", ") + (c.sub.length ? ": " + c.sub.map(s => s.name).join("; ") : "")) : "Not in a special district"}</span><span>${c.mih.length ? "MIH area, options " + U.esc([...c.mih[0].options].join(", ")) : "Not in an MIH area"}</span><span class="soft">${U.esc(City.word(c))}</span>`); }, () => { if (picked === l) tell(first + "<span>The city's zoning map did not answer. Tap the lot again to retry.</span>"); });
-      const go = (b, ids) => b && (b.onclick = async () => { const t = b.textContent; b.disabled = true; b.textContent = "Loading"; try { const ls = (await Promise.all(ids.map(async id => id === l.id ? l : (await find(id)).lots[0]))).filter(Boolean); use(await build(ls)); } catch (e) { b.disabled = false; b.textContent = t; say.textContent = /touch/.test(e.message) ? e.message : "The lot did not load. Check the connection and try again."; } });
-      go(card.querySelector("[data-one]"), [l.id]); go(card.querySelector("[data-more-lot]"), [...mine, l.id]); go(card.querySelector("[data-less]"), mine.filter(x => x !== l.id));
+      card.querySelector("[data-one]").onclick = e => load(e.target, [l.id]); const no = card.querySelector("[data-no]"); if (no) no.onclick = () => { asked = form.q.value = ""; picked = lastPick = null; ask(null); if (own[0]) show(own[0], true); else { card.hidden = true; redraw(); } }; ask(now ? null : { label: "Use this lot", go: b => load(b, [l.id]) }); card.querySelector("[data-more-lot]").onclick = () => several(true, now && own.length > 1 ? own : [l]);
       redraw();
     }
     const at = (px, py) => { const p = back(px, py); for (const t of Object.values(tiles)) for (const l of t.list || []) if (meets(l.box, [...p, ...p]) && inside(p, l.ring)) return l; };
@@ -220,10 +271,19 @@ const CityMap = (() => {
     el.querySelector(".mapzone").onclick = e => { zones = !zones; e.target.setAttribute("aria-pressed", zones); el.querySelector(".mapkey").hidden = !zones; redraw(); };
     const offer = (title, items) => { say.innerHTML = `<p>${title}</p><div class="bar"></div>`; items.forEach(([t, go]) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = t; b.onclick = go; say.lastElementChild.append(b); }); };
     const place = l => `${l.name}, ${BORO[l.id[0]]}`;
-    form.q.oninput = e => { e.stopPropagation(); asked = form.q.value; if (!index || asked.trim().length < 3) return; const q = read(asked), found = q.street ? streets(q, 5) : []; if (found.length && found[0][1] !== q.street) offer("Streets", found.map(([b, n]) => [`${q.house} ${n}, ${BORO[b]}`.trim(), () => { form.q.value = asked = `${q.house} ${n}, ${BORO[b]}`.trim(); form.requestSubmit(); }])); else say.textContent = ""; };
+    // Suggestions while typing. Arrows and Enter, or a tap.
+    const list = el.querySelector(".mapopts"); let opts = [], on = -1, turn = 0, wait1 = 0;
+    const close = () => { list.hidden = true; on = -1; form.q.setAttribute("aria-expanded", "false"); form.q.removeAttribute("aria-activedescendant"); };
+    const light = k => { on = k; [...list.children].forEach((q, n) => { q.setAttribute("aria-selected", n === k); if (n === k) q.scrollIntoView({ block: "nearest" }); }); k < 0 ? form.q.removeAttribute("aria-activedescendant") : form.q.setAttribute("aria-activedescendant", "lotopt" + k); };
+    const fill = L => { opts = L; if (!L.length) return close(); list.innerHTML = L.map((q, n) => `<li id="lotopt${n}" role="option" data-n="${n}" aria-selected="false"><b>${U.esc(q.text)}</b>${q.note ? `<span>${U.esc(q.note)}</span>` : ""}</li>`).join(""); list.hidden = false; form.q.setAttribute("aria-expanded", "true"); on = -1; };
+    const take = async q => { turn++; close(); if (q.street) { const [name, b] = q.text.split(", "); form.q.value = asked = `${name}, ${b}`; return form.requestSubmit(); } form.q.value = asked = q.text; say.textContent = q.lot ? "" : "Looking"; try { const l = q.lot || (await find(q.id)).lots[0]; if (!l) return form.requestSubmit(); say.textContent = ""; show(l, true); } catch { say.textContent = "The lot did not load. Check the connection and try again."; } };
+    form.q.oninput = e => { e.stopPropagation(); asked = form.q.value; say.textContent = ""; clearTimeout(wait1); const my = ++turn, text = asked.trim(); if (text.length < 2) return close(); wait1 = setTimeout(() => suggest(text, L => { if (my === turn && el.isConnected && document.activeElement === form.q) fill([...L]); }).then(L => { if (my === turn && !L.length) { close(); if (/\d/.test(text) && text.length > 5) say.textContent = "No address starts like that. Check the street, or tap the lot on the map."; } }, () => { if (my === turn) { close(); say.textContent = "Suggestions did not load. Check the connection."; } }), live ? 180 : 60); };
+    form.q.onkeydown = e => { if (list.hidden) return; if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); light((on + (e.key === "ArrowDown" ? 1 : on < 0 ? 0 : -1) + opts.length) % opts.length); } else if (e.key === "Enter" && on >= 0) { e.preventDefault(); take(opts[on]); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+    form.q.onblur = () => setTimeout(close, 150); list.onpointerdown = e => e.preventDefault(); list.onclick = e => { const q = e.target.closest("[data-n]"); if (q) take(opts[q.dataset.n]); };
+    el.querySelector(".mapmany").onclick = () => several(!group, own.length > 1 ? own : picked ? [picked] : []);
     form.q.onchange = e => e.stopPropagation();
     form.onsubmit = async e => {
-      e.preventDefault(); e.stopPropagation(); asked = form.q.value.trim(); if (!asked) return; say.textContent = "Looking";
+      e.preventDefault(); e.stopPropagation(); turn++; close(); asked = form.q.value.trim(); if (!asked) return; say.textContent = "Looking";
       try {
         const r = await find(asked), one = r.lots[0];
         if (r.street?.length) { say.textContent = "Add the house number, or tap the lot."; const b = box(r.street.flatMap(l => l.ring)); see = { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, s: Math.min(W / (b[2] - b[0]), H / (b[3] - b[1])) * .9 }; return redraw(); }
@@ -238,10 +298,10 @@ const CityMap = (() => {
       if (!live && !index.main[0]?.pts) index.main = index.main.map(([name, line]) => ({ name, pts: unpack(line, [index.x0, index.y0]) })), index.shore = index.shore.map(r => unpack(r, [index.x0, index.y0]));
       if (!see) { const b = box(index.shore.flat()); see = { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, s: Math.min(cv.clientWidth / (b[2] - b[0]), cv.clientHeight / (b[3] - b[1])) }; }
       fit(); new ResizeObserver(() => { if (el.isConnected && cv.clientWidth !== W) fit(); }).observe(cv); new MutationObserver(() => { colors(); redraw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-      const id = chosen(); if (picked) show(picked); else if (/^\d{10}/.test(id)) { const l = (await find(id.slice(0, 10))).lots[0]; if (l && el.isConnected) show(l, true); }
+      const id = chosen(); if (/^\d{10}/.test(id)) own = (await Promise.all(id.split("+").map(async n => (await find(n)).lots[0]))).filter(Boolean); if (!el.isConnected) return; if (group) many(); else if (picked) show(picked); else if (own[0]) show(own[0], true);
     }).catch(() => { el.querySelector(".citymap").hidden = form.hidden = true; say.textContent = "The city map is not available in this copy of the page. Choose a lot on the block below, or load a lot file."; });
-    return () => { if (picked) show(picked); };
+    return async () => { const id = String(chosen()); own = /^\d{10}/.test(id) ? (await Promise.all(id.split("+").map(async n => (await find(n)).lots[0]).map(p => p.catch(() => null)))).filter(Boolean) : []; if (group) many(); else if (picked) show(picked); };
   }
-  return { unpack, read, find, build, site, union, open, boro: BORO, file: get, get live() { return live; }, from(where, how) { base = where; index = null; folder = true; if (how) return (globalThis.fetch = how); } };
+  return { unpack, read, find, suggest, sides, build, site, union, open, boro: BORO, file: get, get live() { return live; }, from(where, how) { base = where; index = null; folder = true; if (how) return (globalThis.fetch = how); } };
 })();
 globalThis.CityMap = CityMap;

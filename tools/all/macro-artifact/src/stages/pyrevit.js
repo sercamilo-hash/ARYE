@@ -37,7 +37,7 @@ ArYe.stage('pyrevit', {
       if (has('Units', all.length)) {
         const lost = v.units.floors.filter(f => f.from < 1 || f.to > floors);
         add('Every unit floor has a level', lost.length ? lost.map(f => `${f.from}-${f.to}`).join(', ') + ' without level' : `${v.units.floors.length} floor types`, `Floors 1-${floors}`, !lost.length);
-        let bad = 0; for (const { f, u } of all) for (let n = f.from; n <= f.to; n++) { const q = volumeAt(n); if (!q || !rectIn(u, q.ring)) bad++ }
+        let bad = 0; for (const { f, u } of all) for (let n = f.from; n <= f.to; n++) { const q = volumeAt(n); if (!q || ![u, ...(u.bays || [])].every(z => rectIn(z, q.ring))) bad++ }
         add('Every unit inside the volume of its floor', quantity(bad, 'unit') + ' outside', 'None', !bad);
         const lane = v.units.corridor, rooms = v.units.rooms || [], levels = Array.from({ length: floors }, (_, k) => k + 1);
         if (lane) { const lanes = [lane, ...(v.units.wings || []).map(q => q.corridor)], cut = levels.filter(n => { const q = volumeAt(n); return !q || !lanes.every(z => rectIn(z, q.ring)) }); add('Corridor inside the volume on every floor', cut.length ? `Cut on floor${cut.length > 1 ? 's' : ''} ${cut.join(', ')}` : quantity(floors, 'floor') + ' compared', 'All inside', !cut.length) }

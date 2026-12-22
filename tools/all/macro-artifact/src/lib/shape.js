@@ -2,12 +2,12 @@
 // so every stage reads the same shape. Example: "dormer 30 40 0 0; wing 0 60 80; core-C 90". Feet, from the west wall.
 //   dormer x w floors project   floors 0 = up to the roof, project 0 = out to the street wall
 //   wing   x w length           length from the rear wall of the bar
-//   core-W x                    west side of that core
+//   core-W x                    west side of that core piece: W and E stairs, C elevators, LW and LE elevators at the ends, S scissor stair
 const Shape = (() => {
   const r = x => Math.round(x * 1000) / 1000, half = x => Math.round(x * 2) / 2, SEE = 20, COURT = 30, BOTH = 45;
   const read = t => { const o = { dormers: [], wings: [], cores: {} };
     for (const p of String(t || "").split(";")) { const [k, ...a] = p.trim().split(/\s+/), n = a.map(Number); if (!k || !n.length || n.some(x => !isFinite(x))) continue;
-      if (k === "dormer" && n[1] > 0) o.dormers.push({ x: n[0], w: n[1], n: n[2] || 0, d: n[3] || 0 }); else if (k === "wing" && n[1] > 0 && n[2] > 0) o.wings.push({ x: n[0], w: n[1], d: n[2] }); else if (/^core-[WCE]$/.test(k)) o.cores[k.slice(5)] = n[0]; }
+      if (k === "dormer" && n[1] > 0) o.dormers.push({ x: n[0], w: n[1], n: n[2] || 0, d: n[3] || 0 }); else if (k === "wing" && n[1] > 0 && n[2] > 0) o.wings.push({ x: n[0], w: n[1], d: n[2] }); else if (/^core-[A-Z]{1,2}$/.test(k)) o.cores[k.slice(5)] = n[0]; }
     return o; };
   const tenth = x => Math.round(x * 100) / 100, write = o => [...o.dormers.map(q => `dormer ${tenth(q.x)} ${tenth(q.w)} ${q.n || 0} ${half(q.d || 0)}`), ...o.wings.map(q => `wing ${half(q.x)} ${half(q.w)} ${half(q.d)}`), ...Object.entries(o.cores).map(([k, x]) => `core-${k} ${half(x)}`)].join("; ");
   // Pieces in a row: each keeps its place, moves to the nearest free one, or shrinks at the end of the wall.

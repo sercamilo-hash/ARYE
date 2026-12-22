@@ -19,16 +19,15 @@ ArYe.stage("mix", {
   inputs: {
     studio: { label: "Studio", unit: "%", type: "number", min: 0, max: 100, step: 1, value: 20 },
     br1: { label: "1 bedroom", unit: "%", type: "number", min: 0, max: 100, step: 1, value: 30 },
-    br2: { label: "2 bedrooms", unit: "%", type: "number", min: 0, max: 100, step: 1, value: 35 },
-    eff: { label: "Net area out of gross", unit: "%", type: "number", min: 50, max: 90, step: 1, value: 64 }
+    br2: { label: "2 bedrooms", unit: "%", type: "number", min: 0, max: 100, step: 1, value: 35 }
   },
   compute(v, i) {
-    const s = study([i.studio, i.br1, i.br2], v, i.eff), N = x => Math.round(x).toLocaleString("en-US"), gap = v.unit_estimate ? (s.n - v.unit_estimate) / v.unit_estimate * 100 : 0;
+    const eff = Math.round(v.area_share.net * 10) / 10, s = study([i.studio, i.br1, i.br2], v, eff), N = x => Math.round(x).toLocaleString("en-US"), gap = v.unit_estimate ? (s.n - v.unit_estimate) / v.unit_estimate * 100 : 0;
     return {
-      unit_mix: { ...s.mix, estimate: { mix: s.n, feasibility: Math.round(v.unit_estimate), net: i.eff } }, study: s, presets: PRESETS.map(([name, ...a]) => ({ name, set: a, ...study(a, v, i.eff) })),
+      unit_mix: { ...s.mix, estimate: { mix: s.n, feasibility: Math.round(v.unit_estimate), net: eff } }, study: s, presets: PRESETS.map(([name, ...a]) => ({ name, set: a, ...study(a, v, eff) })),
       checks: [
         { rule: "Studio, 1 and 2 bedrooms together", measured: s.sum + "%", limit: "Up to 100%", ok: s.sum <= 100, source: s.sum > 100 ? "The three were scaled down to 100% and 3 bedrooms is 0%. Lower one of them." : "3 bedrooms takes the rest, " + s.mix.br3 + "%" },
-        { rule: "Net area these units need", measured: N(s.net) + " sf", limit: "Up to " + N(v.target_area * i.eff / 100) + " sf (" + i.eff + "% of target area)", ok: null, source: "The percentage is an assumption. Blocking measures the real one. Middle of each unit size range, to verify" },
+        { rule: "Net area these units need", measured: N(s.net) + " sf", limit: "Up to " + N(v.target_area * eff / 100) + " sf (" + eff + "% of target area)", ok: null, source: "The percentage comes from the core in Feasibility. Blocking measures the real one. Middle of each unit size range, to verify" },
         { rule: "Units compared with the feasibility estimate", measured: s.n + " (" + (gap >= 0 ? "+" : "") + Math.round(gap) + "%)", limit: "Estimate " + Math.round(v.unit_estimate) + ", no limit set", ok: null, source: "Feasibility study" },
         { rule: "Mix required by the program (" + v.program + ")", measured: "2 and 3 bedrooms: " + Math.round(s.family) + "%", limit: "Requirement not loaded", ok: null, source: "HPD term sheet, team to add" }
       ]

@@ -209,7 +209,7 @@ ArYe.stage("lot", {
     el.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { look = b.dataset.look; el.querySelectorAll("[data-look]").forEach(q => q.setAttribute("aria-pressed", q === b)); paint(); });
     const open = q => { const s = ArYe.siteFile.clean(q), bad = ArYe.siteFile.problem(s); if (bad) return el.querySelector("[data-err]").textContent = bad; set({ site: s, pick: s.subject }, "New block loaded"); };
     current = () => i.pick; takeSite = open;
-    const slot = el.querySelector("[data-city]"); if (city) { slot.append(city); refresh?.(); } else { slot.append(city = document.createElement("div")); refresh = CityMap.open(city, { chosen: () => current(), use: s => takeSite(s) }); }
+    const slot = el.querySelector("[data-city]"); slot.parentNode.classList.add("waits"); if (city) { slot.append(city); refresh?.(); } else { slot.append(city = document.createElement("div")); refresh = CityMap.open(city, { chosen: () => current(), use: s => takeSite(s), ask: q => document.dispatchEvent(new CustomEvent("arye-ask", { detail: q })) }); }
     el.querySelector("[data-sample]").onclick = () => open(SAMPLE);
     el.querySelector("[type=file]").onchange = async e => { e.stopPropagation(); try { open(JSON.parse(await e.target.files[0].text())); } catch { el.querySelector("[data-err]").textContent = "The file could not be read. Use the file written by the NYC lot reader."; } };
   }

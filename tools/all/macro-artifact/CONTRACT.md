@@ -34,11 +34,13 @@ A result may also return `hold: "reason"`: the stage can be approved, but it and
 | lot_area, far, max_height, target_area, unit_estimate, floor_estimate | number |
 | district, program | string; program is `"MIH"`, `"UAP"` or `"Market"` |
 | setbacks | `{front, rear, side, base_height, upper, floor_plate:{base, upper}}` (upper = extra front setback above base_height; floor_plate = largest floor the yards allow, sf, because Feasibility does not read the boundary). Also `zfa` (permitted, sf) and `sides`: `[{side:"S"\|"E"\|"N"\|"W", at, street, need, upper}]`, every side of a rectangular lot with its lot line, yard and upper setback, so Massing measures them all. Empty when the lot is not a rectangle |
+| setbacks.tower | `{can, min, low, why, on, was, most}`: whether ZR 23-435 allows a tower here, its coverage limits, the reason in plain words, and the height without it. Show nothing about towers when `can` is false except `why` |
 | unit_sizes | `{studio:{min,max}, br1:{..}, br2:{..}, br3:{..}}` net sf |
 | min_frontage | `{studio, br1, br2, br3}` |
 | footprint | `{ring, corridor:{x,y,w,d}, strips:[{id,x,y,w,d,facade:"S"\|"N"\|"E"\|"W"}]}`; strips are the space left for units. Also `plates` (ring, height and strips of each floor group) `open` (sides with windows: open space or a street) and `rooms` (`[{id,name,x,y,w,d,from,to}]`, service and ground floor rooms), used by Blocking |
+| area_share | `{counted, net}` percent of gross that counts as ZFA and that is inside units, from the real core in `src/lib/cores.js`, or typed |
 | cores | `[{id,x,y,w,d,stairs,lifts,stair,lift}]`; `stair` and `lift` are the rectangles of each part inside the core. Distances are measured to them |
-| first_volume | `[{from,to,ring,counted}]` floors inclusive; `counted` = share of gross that counts as ZFA, typed only in Concept |
+| first_volume | `[{from,to,ring,counted}]` floors inclusive; `counted` = share of gross that counts as ZFA, comes from `area_share`. A floor with dormers also has `plain` (its ring without them) and `bumps`: `[{id,x,y,w,d}]` |
 | unit_mix | `{studio, br1, br2, br3}` percent, total 100, and `estimate: {mix, feasibility, net}` to compare with the real count |
 | units | `{floors:[{type_id,from,to,units:[{id,type,x,y,w,d,net,front,facade,door:[x,y]}]}], totals:{studio,br1,br2,br3,all}, corridor, rooms}` |
 | typical_floors | `[{id,from,to,ring,height,gross}]` |
@@ -90,3 +92,11 @@ The starting project is invented and says so. No real address, BBL, client or pr
 - Keep text on screen short. The shell turns a long `.note`, a sentence without numbers inside a `.card`, and the `<title>` of a shape into an explanation that opens on hover, tap or keyboard focus. A note that says something is to be verified keeps a visible "To verify" mark.
 - Put the most important decisions first in `inputs`: after the fifth, they go under "More decisions" when there are more than six. Tables of eight rows or more start closed.
 - While a slider moves, `render` runs without keeping the change, so it must be fast and must not store anything.
+
+## Live plan, core places and paths
+
+- `src/lib/flow.js`: `units` solves one option of Blocking fast enough to follow the pointer; `rail` measures every place of a core piece along the corridor; `rank` picks up to three; `settle` moves all pieces until nothing improves.
+- `src/lib/paths.js`: `search` calculates real buildings for each combination of plan, unit depths, building depth, dormers, tower and core. Nothing is learned: the same project gives the same network.
+- Both are generators, run in slices between frames. They use `Editor.run`, the same calculation as Concept. Never write a second, simpler calculation for a preview.
+- Lower cost is better: broken rules first, then front left over, distance to the mix, and area lost.
+- Rear units repeat on every floor unless a person changes it, so shafts line up.

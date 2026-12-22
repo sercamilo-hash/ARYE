@@ -152,6 +152,8 @@ ArYe.stage("zoning", {
     rezoning: { label: "District, if a rezoning is proposed", type: "select", options: [["", "As mapped today"], ...ZR.districts.map(d => [d, d])], value: "" },
     program: { label: "Program", type: "select", options: [["auto", "As the city maps it"], ["UAP", "UAP"], ["MIH", "MIH"], ["Market", "Market"]], value: "auto" },
     reviewer: { label: "Your initials, to mark values as reviewed", type: "text", value: "" },
+    tower: { label: "Tower, ZR 23-435", type: "select", options: [["no", "No tower"], ["yes", "Study a tower"]], value: "no", show: (i, v) => !!v && ZR.tower(ZR.residence(i.rezoning || v.district)).can },
+    tower_height: { label: "Tower height to study", unit: "ft", type: "number", min: 200, max: 1000, step: 5, value: 400, show: (i, v) => i.tower === "yes" && !!v && ZR.tower(ZR.residence(i.rezoning || v.district)).can },
     typed: { type: "hidden", value: {} }, reviewed: { type: "hidden", value: {} }
   },
   compute(v, i) {
@@ -162,10 +164,13 @@ ArYe.stage("zoning", {
     s.floor_plate = { base: low ? r3(Math.min(area(low), cap)) : 0, upper: high ? r3(Math.min(area(high), cap)) : 0 };
     const need = Z.rows.filter(r => r.status === "review"), miss = Z.rows.filter(r => r.status === "missing"), names = q => q.slice(0, 3).map(r => r.title.toLowerCase()).join(", ") + (q.length > 3 ? ` and ${q.length - 3} more` : "");
     // Permitted ZFA and every lot side, so Concept and Massing measure each street, not only the first one. need = yard on that side.
-    s.zfa = zfa;
+    s.zfa = zfa; s.far = o.far;
+    // Tower: the rule and whether this project uses it. was = the ordinary height limit.
+    const T = ZR.tower(Z.district, Z.close > 0), tower = T.can && i.tower === "yes", max = tower ? Math.max(o.max_height, i.tower_height) : o.max_height;
+    s.tower = { ...T, on: tower, was: o.max_height, most: i.tower_height }; if (tower) s.floor_plate.upper = Math.min(s.floor_plate.upper, r3(v.lot_area * 0.65));
     s.sides = sidesOf(v.boundary, s);
     return {
-      far: o.far, max_height: o.max_height, setbacks: s, program: i.program, max_units: Z.density, low, high, zfa, rows: Z.rows, district: Z.district, cover: Z.cover, parts: Z.parts, core: ArYe.site.core(v.boundary), fronts: ArYe.site.fronts(v.boundary),
+      far: o.far, max_height: max, setbacks: s, program: i.program, max_units: Z.density, low, high, zfa, rows: Z.rows, district: Z.district, cover: Z.cover, parts: Z.parts, core: ArYe.site.core(v.boundary), fronts: ArYe.site.fronts(v.boundary),
       checks: [
         { rule: "Every value the design needs has a source", measured: miss.length ? `${miss.length} missing: ${names(miss)}` : "None missing", limit: "None missing", ok: !miss.length, source: "Office zoning sheet" },
         { rule: "Values that need review", measured: need.length ? `${need.length}: ${names(need)}` : "All reviewed", limit: "0", ok: need.length ? null : true, source: "Office zoning sheet" },

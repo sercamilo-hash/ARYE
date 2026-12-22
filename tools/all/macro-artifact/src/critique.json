@@ -1,19 +1,19 @@
 [
   {
     "stage": "mix",
-    "where": "All 106 units",
-    "what": "No size rule is chosen. The page compares each unit with 400, 575, 775 and 950 sf, but ZR 27-16 asks for an average of the affordable units of each type. The averages drawn are 327, 522, 705 and 921 sf, and no unit is marked affordable yet.",
+    "where": "All 122 units",
+    "what": "No size rule is chosen. The page compares each unit with 400, 575, 775 and 950 sf, but ZR 27-16 asks for an average of the affordable units of each type. The averages drawn are 340, 540, 708 and 916 sf, and no unit is marked affordable yet.",
     "severity": "Blocks",
     "cause": "rules",
-    "fix": "Choose the size rule, and have a person confirm how it is measured. If every unit must reach the minimum, 92 units fit, 14 fewer."
+    "fix": "Choose the size rule, and have a person confirm how it is measured. If every unit must reach the minimum, 104 units fit, 18 fewer."
   },
   {
     "stage": "concept",
-    "where": "Floors 9 and 10",
-    "what": "The corridor takes all 188 ft of the sunny side. All 10 units up here face north, and only 52% of each floor is net unit area.",
+    "where": "Floors 9 to 11",
+    "what": "All 18 units up here face north, because the corridor takes the sunny side.",
     "severity": "Fix",
     "cause": "concept",
-    "fix": "Add a dormer 72.5 ft wide that starts 115.5 ft from the west wall: 112 units instead of 106 and 98,047 sf instead of 94,569, with units on the sunny side. Part of the terrace is lost."
+    "fix": "Add a dormer 72.5 ft wide that starts 115.5 ft from the west wall: 131 units instead of 122 and 99,741 sf instead of 94,816, with units on the sunny side. Part of the terrace is lost."
   },
   {
     "stage": "blocking",
@@ -21,7 +21,7 @@
     "what": "The east side is 12 ft from the lot line, so windows there are extra light and cannot be the ones a room needs by law (20 ft, ZR 23-372, to verify).",
     "severity": "Fix",
     "cause": "concept",
-    "fix": "Open 20 ft at the side: 108 units and 96,145 sf, with an 11th floor at the height limit. Or keep 12 ft and put every required window on the street or the yard."
+    "fix": "Keep 12 ft and put every required window on the street or the yard. Opening 20 ft gives two units per floor windows on two sides, but costs 7 units and 4,035 sf."
   },
   {
     "stage": "concept",
@@ -29,20 +29,36 @@
     "what": "The corridor is 188 ft long with one window, at the east end. From the west end it is 94 ft to the elevators, and the last 30 ft is a dead end with no daylight.",
     "severity": "Fix",
     "cause": "concept",
-    "fix": "Compare Two end cores: the same 106 units, no dead end and 81 ft to an elevator. Each end then has one elevator, and the longest walk to a stair grows from 57 to 82 ft."
+    "fix": "Compare Two end cores: the same 122 units, no dead end and 79 ft to an elevator. Each end then has one elevator, and the longest walk to a stair grows from 52 to 83 ft."
   },
   {
     "stage": "concept",
     "where": "Floor 1, street side",
-    "what": "The two ends of the street front are common rooms with no use decided, 82 ft in total.",
+    "what": "Of 188 ft on the street, only the 24 ft lobby has a decided public use. The rest is service, or rooms with no use yet.",
     "severity": "Fix",
     "cause": "concept",
-    "fix": "Give each end a use that faces the street, for example a community room or an office. No area is lost."
+    "fix": "Move meters and trash off the street, and put laundry or a community room behind glass. It can cost a rear unit."
+  },
+  {
+    "stage": "concept",
+    "where": "Floor 1, both stairs",
+    "what": "Both stairs end in the inside corridor, and the only way out drawn is the lobby. The Building Code limits how much of the exit can cross a lobby (BC 1028, to verify).",
+    "severity": "Fix",
+    "cause": "concept",
+    "fix": "Add an exit door at the east end of the corridor, to the 12 ft side yard and the street. No floor area is lost, but the yard must stay clear."
+  },
+  {
+    "stage": "blocking",
+    "where": "N06 and N12, every floor",
+    "what": "Each of these units wraps half of the elevator shaft, so a living room or bedroom could hear it.",
+    "severity": "Fix",
+    "cause": "concept",
+    "fix": "Put baths and closets on those walls, with an acoustic wall at the shaft. It costs a few inches in each unit."
   },
   {
     "stage": "massing",
     "where": "Street wall, floors 1 to 8, and west wall",
-    "what": "The front is one flat wall, 188 ft long and 85 ft high, between neighbors of 35 and 55 ft. On the west, a wall without windows rises 50 ft above the neighbor.",
+    "what": "The front is one flat wall, 188 ft long and 85 ft high, between neighbors of 35 and 55 ft. On the west, a wall without windows rises 50 ft above the neighbor, and 80 ft at floors 9 to 11.",
     "severity": "Preference",
     "cause": "concept",
     "fix": "Break the front with a recess above the entrance and give the west wall a designed finish. The recess costs some floor area on every floor it crosses."

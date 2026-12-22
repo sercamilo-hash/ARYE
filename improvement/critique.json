@@ -77,7 +77,7 @@
   "what": "With little space behind the setback the street side is lost.",
   "change": "Offer the dormer as soon as the street side is lost.",
   "state": "proposed",
-  "why": "The editor and Reach max ZFA can add it today; offering it by itself changes the default building"
+  "why": "Asked twice. The network now proposes the dormer path (131 to 135 units instead of 122), and a person accepts it"
  },
  {
   "id": "C09",
@@ -96,8 +96,8 @@
   "where": "Concept, corridor",
   "what": "No limit loaded for a dead end.",
   "change": "Load the limit of the Building Code.",
-  "state": "proposed",
-  "why": "The source is missing"
+  "state": "done",
+  "why": "Limit of 50 ft from the office core study, shown as to verify"
  },
  {
   "id": "C11",
@@ -118,5 +118,95 @@
   "change": "Its sides catch a wall within 3 ft, and a new dormer starts between two walls.",
   "state": "done",
   "why": "Tested"
+ },
+ {
+  "id": "C13",
+  "round": 2,
+  "critic": "page",
+  "where": "Concept",
+  "what": "Two buildings looked chosen: the best path and the selected core.",
+  "change": "Solid line for the building in use, dashed for the best path; core cards in a fold; difference shown on each path.",
+  "state": "done",
+  "why": "Checked on both sizes"
+ },
+ {
+  "id": "C14",
+  "round": 2,
+  "critic": "page",
+  "where": "Critic notes",
+  "what": "Notes quoted numbers of an earlier building.",
+  "change": "A note shows its numbers only while the design is the one it was written for.",
+  "state": "done",
+  "why": "Tested"
+ },
+ {
+  "id": "C15",
+  "round": 2,
+  "critic": "page",
+  "where": "Lot",
+  "what": "A lot marked on the map, while Next carried the old one.",
+  "change": "The main button uses the marked lot and the old summary waits.",
+  "state": "done",
+  "why": "Checked on both sizes"
+ },
+ {
+  "id": "C16",
+  "round": 2,
+  "critic": "page",
+  "where": "Blocking and Massing, phone",
+  "what": "The plan jumped under the finger, and cores were small to touch.",
+  "change": "One fixed line for the warning; 44 px touch area.",
+  "state": "done",
+  "why": "Checked"
+ },
+ {
+  "id": "C17",
+  "round": 2,
+  "critic": "page",
+  "where": "Blocking and Massing, phone",
+  "what": "Depth was far from the plan, after rules that pass.",
+  "change": "Depth right after the plan; rules that pass in one line.",
+  "state": "done",
+  "why": "Checked"
+ },
+ {
+  "id": "C18",
+  "round": 2,
+  "critic": "page",
+  "where": "Feasibility",
+  "what": "The headline has 8 floors and the core drawing another floor size.",
+  "change": "Two buttons, lowest and tallest building; the choice drives units, section and core table.",
+  "state": "proposed",
+  "why": "Changes how the first number is presented; a person decides"
+ },
+ {
+  "id": "C19",
+  "round": 2,
+  "critic": "architect",
+  "where": "Concept, floor 1",
+  "what": "164 of 188 ft of the street front is service or undecided.",
+  "change": "Meters and trash off the street; laundry or community room behind glass.",
+  "state": "proposed",
+  "why": "Can cost a rear unit"
+ },
+ {
+  "id": "C20",
+  "round": 2,
+  "critic": "architect",
+  "where": "Concept, floor 1",
+  "what": "Both stairs end in the inside corridor, and only the lobby leads out.",
+  "change": "Exit door at the east end of the corridor.",
+  "state": "proposed",
+  "why": "Code limit BC 1028 to verify"
+ },
+ {
+  "id": "C21",
+  "round": 2,
+  "critic": "architect",
+  "where": "Blocking, N06 and N12",
+  "what": "Units wrap the elevator shaft.",
+  "change": "Baths and closets on those walls, acoustic wall.",
+  "state": "proposed",
+  "why": "Room layout is not in the page yet"
  }
 ]

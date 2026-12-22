@@ -40,6 +40,12 @@ globalThis.ZR = {
   // The residence district whose rules apply: R7A, or the R7X of M1-4/R7X. "" when the table does not hold it.
   residence: d => { const q = String(d || "").split(/[\/ ]+/); return q.find(x => FAR[x]) || (/^C/.test(q[0]) && look(EQUAL, q[0])) || ""; },
   low: d => LOW.includes(d),
+  // Towers, ZR 23-435: R9 to R12 districts, except R9A, R9X, R10A and R11A. min = smallest tower floor in % of the lot, and
+  // base = 55% of the floor area below 150 ft (tower on a base, near a wide street), both ZR 23-441.
+  tower(d, near) {
+    const can = /^(R9|R9-1|R9D|R10|R10X|R11|R12)$/.test(d), onBase = /^(R9|R9-1|R10)$/.test(d) && near;
+    return { can, min: d === "R9D" || d === "R10X" ? 33 : onBase ? 30 : 0, low: onBase, why: !d ? "This lot has no residence district, so there is no tower rule to apply." : can ? `${d} allows towers (ZR 23-435). Above the base, a tower has no height limit in feet. Instead each floor covers up to 65% of the lot, and up to 50% above 300 ft. With a tower, dormers stop at 75% of the height of the tower portion (ZR 23-413).${onBase ? " Close to a wide street it is a tower on a base: at least 30% of the lot on each floor and 55% of the floor area below 150 ft (ZR 23-441)." : ""} Towers are not allowed within 100 ft of a park of one acre or more. Special districts can change this. To verify.` : `${d} does not allow towers. The rule (ZR 23-435) is only for R9 to R12 districts, except R9A, R9X, R10A and R11A. Here the building stops at its maximum height, so the network has no tower step and the 75% limit for dormers does not apply.` };
+  },
   // { commercial, facility, section } of one mapped district; undefined where the tables do not hold it.
   others: (name, overlay) => { const q = name.split("/")[0], res = name.split("/").find(x => FAR[x]); return /^C/.test(q) ? { comm: look(COMM, q), facil: look(FACIL, q), zr: ["33-122", "33-123"] } : /^R/.test(q) && overlay ? { comm: q === "R3-2" ? 1.6 : /^R[123]/.test(q) ? 1 : 2, facil: MIXED[q], zr: ["33-121", "33-121"], share: overlay } : /^R/.test(q) ? { facil: undefined, res } : {}; },
   // What a special district's own chapter says for this lot. Read by a person or an agent in the official text, never guessed.

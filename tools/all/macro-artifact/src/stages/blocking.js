@@ -2,7 +2,7 @@
 // 1. Each strip is cut by locked units into runs. 2. Every set of units that fills a run exactly is listed.
 // 3. A beam search picks the sets that together come closest to the mix. 4. Units are ordered and walls placed.
 const T = ["studio", "br1", "br2", "br3"], SHORT = { studio: "Stu", br1: "1BR", br2: "2BR", br3: "3BR" }, BEDS = { studio: 0, br1: 1, br2: 2, br3: 3 };
-const EXT = 1, COR = 0.5, PARTY = 2 / 3, HALF = PARTY / 2, CORE = 0.5, EPS = 1e-6, GRID = 0.5, SHALLOW = 14;
+const EXT = 1, COR = 0.5, PARTY = 2 / 3, HALF = PARTY / 2, CORE = 0.5, EPS = 1e-6, GRID = 0.5, SHALLOW = 14, DOOR = 10, ROOM = 9; // DOOR: least width at the corridor of a unit that wraps the core. ROOM: least depth of a room behind it
 const OPTIONS = {
   mix: ["Closest to the mix", "Gets as near as possible to the target percentages."],
   corners: ["3 bedrooms at the corners", "Uses the building corners for the largest units, then gets close to the mix."],
@@ -14,22 +14,40 @@ const r3 = x => Math.round(x * 1000) / 1000, r1 = x => Math.round(x * 10) / 10;
 const ranges = (dn, sizes, front) => T.map(t => { const lo = Math.max(front[t], sizes[t].min / dn), hi = sizes[t].max / dn; return { t, lo: lo + PARTY, hi: hi + PARTY, ok: dn > 0 && lo <= hi + EPS }; });
 
 // Every set of units (how many of each type) that fills a width. If none does, the sets that leave least over.
-function fills(W, R) {
+function fills(W, R, need = W) { // need: the most the units must be able to reach, when the end units give some
   const full = [], part = []; let least = Infinity;
   const go = (k, c, lo, hi) => {
     if (lo > W + EPS) return;
-    if (k === 4) { if (hi >= W - EPS && lo > 0) full.push(c); else { const left = W - hi; least = Math.min(least, left); part.push([c, left]); } return; }
+    if (k === 4) { if (hi >= need - EPS && lo > 0) full.push(c); else { const left = need - hi; least = Math.min(least, left); part.push([c, left]); } return; }
     if (!R[k].ok) return go(k + 1, [...c, 0], lo, hi);
     for (let n = 0; lo + n * R[k].lo <= W + EPS; n++) go(k + 1, [...c, n], lo + n * R[k].lo, hi + n * R[k].hi);
   };
   go(0, [], 0, 0);
   if (!full.length && !part.length) return [[0, 0, 0, 0]]; // narrower than its own walls
   if (full.length) { full.full = true; return full; }
-  return part.filter(p => p[1] <= least + 0.25).map(p => p[0]);
+  const out = part.filter(p => p[1] <= least + 0.25).map(p => p[0]); out.least = least; return out;
+}
+
+// The space behind the stairs and elevators has windows but no corridor. The unit beside it takes it as rooms:
+// more area and more front for the same corridor length. p = { area, front } of that space.
+const plus = (dn, sizes, front, ...ps) => T.map(t => { const A = ps.reduce((a, p) => a + p.area, 0), L = ps.reduce((a, p) => a + p.front, 0), lo = Math.max(DOOR, front[t] - L, (sizes[t].min - A) / dn), hi = (sizes[t].max - A) / dn; return { t, lo: lo + PARTY, hi: hi + PARTY, ok: dn > 0 && lo <= hi + EPS }; });
+// Like fills, when one or both end units have that extra space. Each set remembers which types go at the ends.
+function fillsEnds(W, R, RL, RR, Rb) {
+  const full = new Map(), part = []; let least = Infinity;
+  const keep = (c, ends, lo, hi) => { if (lo > W + EPS) return; if (hi >= W - EPS) { const k = c.join() + "|" + ends.join(), s = [...c]; s.ends = ends; if (!full.has(k)) full.set(k, s); } else { const s = [...c]; s.ends = ends; least = Math.min(least, W - hi); part.push([s, W - hi]); } };
+  if (RL && RR) T.forEach((_, k) => { if (Rb[k].ok) keep([0, 1, 2, 3].map(n => +(n === k)), [k, k], Rb[k].lo, Rb[k].hi); });
+  for (const a of RL ? [0, 1, 2, 3] : [-1]) for (const b of RR ? [0, 1, 2, 3] : [-1]) {
+    if ((a >= 0 && !RL[a].ok) || (b >= 0 && !RR[b].ok)) continue; const lo = (a >= 0 ? RL[a].lo : 0) + (b >= 0 ? RR[b].lo : 0), hi = (a >= 0 ? RL[a].hi : 0) + (b >= 0 ? RR[b].hi : 0); if (lo > W + EPS) continue;
+    const base = [0, 0, 0, 0]; if (a >= 0) base[a]++; if (b >= 0) base[b]++; keep(base, [a, b], lo, hi);
+    for (const m of fills(W - lo, R, W - hi)) if (m.some(x => x)) keep(m.map((x, k) => x + base[k]), [a, b], lo + m.reduce((t, x, k) => t + x * R[k].lo, 0), hi + m.reduce((t, x, k) => t + x * R[k].hi, 0));
+  }
+  if (full.size) { const out = [...full.values()]; out.full = true; return out; }
+  const out = part.length ? part.filter(p => p[1] <= least + 0.25).map(p => p[0]) : [[0, 0, 0, 0]]; out.least = part.length ? least : W; return out;
 }
 
 // Large units at building corners, small ones towards the core.
 function order(c, L, R, want, lift) {
+  if (c.ends) { const [a, b] = c.ends, one = a >= 0 && b >= 0 && c[0] + c[1] + c[2] + c[3] === 1, m = [...c]; if (a >= 0) m[a]--; if (b >= 0 && !one) m[b]--; const mid = order(m, L && a < 0, R && b < 0, want, a >= 0 && b < 0 ? "L" : b >= 0 && a < 0 ? "R" : lift); return [...(a >= 0 ? [a] : []), ...mid, ...(b >= 0 && !one ? [b] : [])]; }
   let list = c.flatMap((n, k) => Array(n).fill(k)).sort((a, b) => b - a);
   const lead = []; if (want >= 0) for (let q = (L ? 1 : 0) + (R ? 1 : 0); q > 0; q--) { const a = list.indexOf(want); if (a >= 0) { lead.push(want); list.splice(a, 1); } }
   list = [...lead, ...list];
@@ -40,10 +58,11 @@ function order(c, L, R, want, lift) {
 
 // Widths for an ordered list: slack is shared so units of one type repeat. Middle units settle on a quarter
 // foot and the two end units take the difference, when the ranges allow it.
-function place(run, list, R, flip) {
-  const W = run.w - run.extra, sum = q => list.reduce((s, k) => s + R[k][q], 0), lo = sum("lo"), hi = sum("hi"), f = hi > lo ? Math.min(1, Math.max(0, (W - lo) / (hi - lo))) : 0, last = list.length - 1;
-  let w = list.map(k => R[k].lo + f * (R[k].hi - R[k].lo)); const used = w.reduce((a, b) => a + b, 0), left = W - used;
-  if (left < 0.01 && last > 0) { const q = w.map((x, n) => n && n < last ? Math.round(x * 4) / 4 : x), d = (used - q.reduce((a, b) => a + b, 0)) / 2; q[0] += d; q[last] += d; if (q.every((x, n) => x >= R[list[n]].lo - EPS && x <= R[list[n]].hi + EPS)) w = q; }
+function place(run, list, R0, flip) {
+  const RR = list.map((k, n) => n === 0 && run.pl ? (list.length === 1 && run.pr ? run.Rb : run.RL)[k] : n === list.length - 1 && run.pr ? run.RR[k] : R0[k]);
+  const W = run.w - run.extra, sum = q => RR.reduce((s, z) => s + z[q], 0), lo = sum("lo"), hi = sum("hi"), f = hi > lo ? Math.min(1, Math.max(0, (W - lo) / (hi - lo))) : 0, last = list.length - 1;
+  let w = RR.map(z => z.lo + f * (z.hi - z.lo)); const used = w.reduce((a, b) => a + b, 0), left = W - used;
+  if (left < 0.01 && last > 0) { const q = w.map((x, n) => n && n < last ? Math.round(x * 4) / 4 : x), d = (used - q.reduce((a, b) => a + b, 0)) / 2; q[0] += d; q[last] += d; if (q.every((x, n) => x >= RR[n].lo - EPS && x <= RR[n].hi + EPS)) w = q; }
   const over = left > 0.01; if (list.length) { if (!over || !flip) w[0] += run.xl; if (!over || flip) w[last] += run.xr; }
   const gap = list.length ? run.w - w.reduce((a, b) => a + b, 0) : run.w; let x = run.x + (gap > 0.01 && flip ? gap : 0);
   const units = list.map((k, n) => { const u = { k, x, w: w[n] }; x += w[n]; return u; });
@@ -74,6 +93,27 @@ function readLocks(text) {
   return { good, bad };
 }
 
+// Gives the space behind the cores to the units on its two sides. Tries every split in eighths and keeps the one that
+// lets both strips be filled exactly with the least space left as storage.
+function shareBacks(groups, F, v) {
+  const left = []; if (!(F.backs || []).length) return left;
+  const near = (a, b) => Math.abs(a - b) < 0.02, cut = (b, x0, x1) => b.zones.map(z => { const a = Math.max(z.x, x0), e = Math.min(z.x + z.w, x1); return e - a > 0.05 ? { x: r3(a), y: z.y, w: r3(e - a), d: z.d } : null; }).filter(Boolean);
+  // A piece only counts while every zone from the unit on is deep enough to be a room.
+  const good = Z => Z.every(z => z.d >= ROOM), sum = Z => ({ zones: Z, area: Math.max(0, Z.reduce((t, z) => t + z.w * (z.d - EXT - CORE), 0) - (Z.length ? CORE * 0 : 0)), front: Z.reduce((t, z) => t + z.w, 0) });
+  for (const p of F.plates) {
+    const gs = groups.filter(g => g.plates[0] === p.id && !g.strip.turn && g.strip.facade === "N"); if (!gs.length) continue;
+    const at = F.backs.map(b => { const run = (e, side) => { for (const g of gs) { if (!near(side ? g.strip.x : g.strip.x + g.strip.w, e)) continue; const r = side ? g.runs.find(q => near(q.x, e)) : g.runs.find(q => near(q.x + q.w, e)); return r ? { r } : { u: g.fixed.find(u => near(side ? u.x : u.x + u.w, e)), g }; } return null; }; return { b, L: run(b.x, 0), R: run(b.x + b.w, 1) }; });
+    const refit = r => { const g = r.g; if (!r.pl && !r.pr) { r.RL = r.RR = r.Rb = null; r.sets = fills(r.w - r.extra, g.R); return; } const S = [g.dn, v.unit_sizes, v.min_frontage]; r.RL = r.pl ? plus(...S, r.pl) : null; r.RR = r.pr ? plus(...S, r.pr) : null; r.Rb = r.pl && r.pr ? plus(...S, r.pl, r.pr) : null; r.sets = fillsEnds(r.w - r.extra, g.R, r.RL, r.RR, r.Rb); };
+    const put = (q, a, c) => { const { b, L, R } = q, ZL = a ? cut(b, b.x, b.x + b.w * a / 8) : [], ZR = c ? cut(b, b.x + b.w * (1 - c / 8), b.x + b.w) : []; if (!good(ZL) || !good(ZR)) return false; if (L?.r) L.r.pr = ZL.length ? sum(ZL) : null; if (R?.r) R.r.pl = ZR.length ? sum(ZR) : null; q.a = a; q.c = c; for (const r of new Set([L?.r, R?.r].filter(Boolean))) refit(r); return true; };
+    const TRY = []; for (let a = 0; a <= 8; a++) for (let c = 0; a + c <= 8; c++) TRY.push([a, c]); TRY.sort((p, q) => (8 - p[0] - p[1]) - (8 - q[0] - q[1]) || Math.abs(p[0] - p[1]) - Math.abs(q[0] - q[1]));
+    // Cost of a split: strips not filled first, then a poor choice of units, then space lost.
+    const cost = q => [q.L?.r, q.R?.r].filter(Boolean).reduce((t, r) => t + (r.sets.full ? Math.max(0, 5 - r.sets.length) * 0.6 : 40 + (r.sets.least ?? r.w) * 3), 0) + (8 - q.a - q.c) * 1.2;
+    for (let turn = 0; turn < 2; turn++) for (const q of at) { let best = null; for (const [a, c] of TRY) { if ((a && !q.L?.r) || (c && !q.R?.r) || !put(q, a, c)) continue; const z = cost(q); if (!best || z < best.z - EPS) best = { z, a, c }; } if (best) put(q, best.a, best.c); }
+    for (const q of at) for (const z of cut(q.b, q.b.x + q.b.w * (q.a || 0) / 8, q.b.x + q.b.w * (1 - (q.c || 0) / 8))) left.push({ ...z, plates: gs[0].plates });
+  }
+  return left;
+}
+
 function setup(v, i) {
   const F = v.footprint, plates = F.plates || [{ id: "T1", from: 1, to: 1, height: 10, ring: F.ring, box: F.box, strips: F.strips }], groups = [], locks = readLocks(i.locks), lost = [];
   // A wing strip runs along y. It is laid out as if it ran along x, and turned back when the units are ready.
@@ -99,10 +139,11 @@ function setup(v, i) {
       a = f.x + f.w;
     }
   }
+  const backs = shareBacks(groups, F, v);
   locks.good.filter(l => !l.used).forEach(l => lost.push(l));
   // Upper street strips are solved against the walls below, the rest by search.
   const S = groups.filter(g => g.street).sort((a, b) => b.n * b.strip.w - a.n * a.strip.w || b.strip.d - a.strip.d);
-  return { plates, groups, main: groups.filter(g => !g.street || g === S[0]), after: S.slice(1), want, lost, bad: locks.bad };
+  return { plates, groups, main: groups.filter(g => !g.street || g === S[0]), after: S.slice(1), want, lost, bad: locks.bad, backs };
 }
 
 const dev = (c, mix) => { const n = c[0] + c[1] + c[2] + c[3]; return n ? T.reduce((s, t, k) => s + Math.abs(c[k] / n * 100 - mix[t]), 0) / 2 : 100; };
@@ -146,15 +187,17 @@ function solve(P, mix, mode) {
 
 // Turns the solution into floors with units, doors and wet walls.
 function build(P, sol, v) {
-  const done = new Map(), name = (g, u) => { const k = Math.floor((u.x - (g.strip.turn ? g.strip.x : g.x0)) / 10 + EPS) + 1; return (g.strip.turn ? g.strip.id : g.S ? "S" : "N") + String(k).padStart(2, "0"); };
+  const stores = [...P.backs], done = new Map(), name = (g, u) => { const k = Math.floor((u.x - (g.strip.turn ? g.strip.x : g.x0)) / 10 + EPS) + 1; return (g.strip.turn ? g.strip.id : g.S ? "S" : "N") + String(k).padStart(2, "0"); };
   const order2 = [...P.groups].sort((a, b) => (P.main.includes(b) ? 1 : 0) - (P.main.includes(a) ? 1 : 0)); let below = [];
   for (const g of order2) {
     const s = g.strip, us = sol.of(g), seen = new Set(), wets = [];
     const units = us.map((u, n) => {
       const cl = Math.abs(u.x - g.x0) < 0.01, cr = Math.abs(u.x + u.w - g.x1) < 0.01, sl = Math.abs(u.x - s.x) < 0.01, sr = Math.abs(u.x + u.w - s.x - s.w) < 0.01;
-      const wl = cl ? EXT : sl ? CORE : HALF, wr = cr ? EXT : sr ? CORE : HALF, front = u.w - wl - wr; let id = name(g, u); while (seen.has(id)) id += "b"; seen.add(id);
-      return { id, type: T[u.k], x: r3(u.x), y: r3(s.y), w: r3(u.w), d: r3(s.d), net: Math.round(front * g.dn * 10) / 10, front: r3(front), at: r3(u.x), long: r3(u.w), facade: s.facade, door: [0, 0], wl: r3(wl), wr: r3(wr), corner: cl || cr, ends: [cl ? "W" : "", cr ? "E" : ""].join(""), lock: u.lock || "", strip: s.id, group: g.plates[0] };
+      const wl = cl ? EXT : sl ? CORE : HALF, wr = cr ? EXT : sr ? CORE : HALF, front = u.w - wl - wr, run = g.runs.find(r => r.pl || r.pr ? u.x > r.x - 0.01 && u.x + u.w < r.x + r.w + 0.01 : false), pz = [...(run?.pl && Math.abs(u.x - run.x) < 0.01 ? [run.pl] : []), ...(run?.pr && Math.abs(u.x + u.w - run.x - run.w) < 0.01 ? [run.pr] : [])], more = pz.reduce((t, p) => t + p.area, 0), wide = pz.reduce((t, p) => t + p.front, 0); let id = name(g, u); while (seen.has(id)) id += "b"; seen.add(id);
+      return { id, type: T[u.k], x: r3(u.x), y: r3(s.y), w: r3(u.w), d: r3(s.d), net: Math.round((front * g.dn + more) * 10) / 10, front: r3(front + wide), ...(pz.length ? { bays: pz.flatMap(p => p.zones), more: r3(more), wide: r3(wide) } : {}), at: r3(u.x), long: r3(u.w), facade: s.facade, door: [0, 0], wl: r3(wl), wr: r3(wr), corner: cl || cr, ends: [cl ? "W" : "", cr ? "E" : ""].join(""), lock: u.lock || "", strip: s.id, group: g.plates[0] };
     });
+    // Space behind the core whose neighbour is a gap, not a unit, stays as storage.
+    for (const r of g.runs) for (const [p, e] of [[r.pl, r.x], [r.pr, r.x + r.w]]) if (p && !us.some(u => Math.abs((p === r.pl ? u.x : u.x + u.w) - e) < 0.01)) p.zones.forEach(z => stores.push({ ...z, plates: g.plates }));
     // Baths and kitchens back to back on shared walls; above, on the wall that already carries them.
     const has = (l, x) => l.some(q => Math.abs(q - x) < 0.3);
     units.forEach((u, n) => { const L = u.x, R = u.x + u.w, prev = units[n - 1], shared = prev && prev.wet === "R" && Math.abs(prev.x + prev.w - L) < 0.02;
@@ -174,8 +217,22 @@ function build(P, sol, v) {
   floors.forEach((f, n) => { const k = f.to - f.from + 1, q = P.plates[n]; gross += k * Shape.area(q.ring); f.units.forEach(u => { totals[u.type] += k; totals.all += k; net += u.net * k; if (u.corner && ![...u.ends].some(e => e === "N" || open.includes(e))) blind += k; else if (u.corner) { corners += k; if (BEDS[u.type] >= 2) big += k; } if (u.facade === "S" && f.units.some(w => w.facade === "N" && Math.abs(w.door[0] - u.door[0]) < 3.99)) facing += k; }); });
   const up = P.after.filter(g => sol.of(g).length), walls = us => us.slice(1).map(u => u.x), base = P.main.find(g => g.street); let uw = 0, uh = 0, ww = 0, wh = 0;
   for (const g of up) { const b = base ? sol.of(base).flatMap(u => [u.x, u.x + u.w]) : []; walls(sol.of(g)).forEach(x => { uw++; if (b.some(q => Math.abs(q - x) < 0.3)) uh++; }); g.wets.forEach(x => { ww++; if ((base ? base.wets : []).some(q => Math.abs(q - x) < 0.3)) wh++; }); }
-  return { units: { floors, totals }, facts: { off: dev(T.map(t => totals[t]), v.unit_mix), blind, net, gross, eff: gross ? net / gross * 100 : 0, corners, big, facing, uw, uh, ww, wh, typesWide: new Set(floors.flatMap(f => f.units.map(u => u.type + r1(u.front)))).size, families: totals.br2 + totals.br3 } };
+  return { stores, units: { floors, totals }, facts: { off: dev(T.map(t => totals[t]), v.unit_mix), blind, net, gross, eff: gross ? net / gross * 100 : 0, corners, big, facing, uw, uh, ww, wh, typesWide: new Set(floors.flatMap(f => f.units.map(u => u.type + r1(u.front)))).size, families: totals.br2 + totals.br3 } };
 }
+
+// Outline of a unit: its rectangle and the rooms behind the core. inset = follow the inside face of the walls.
+function unitRing(u, inset, X0 = -1e9, X1 = 1e9) {
+  const x0 = u.x + (inset ? u.wl : 0), x1 = u.x + u.w - (inset ? u.wr : 0), y0 = u.y + (inset ? COR : 0), y1 = u.y + u.d - (inset ? EXT : 0), bays = u.bays || [], c = inset ? CORE : 0;
+  const L = bays.filter(z => z.x < u.x).sort((a, b) => b.x - a.x), R = bays.filter(z => z.x > u.x).sort((a, b) => a.x - b.x), p = [[x0, y0], [x1, y0]];
+  const side = (Z, dir) => { const out = []; Z.forEach((z, n) => { const near = dir > 0 ? (n ? z.x : x1) : (n ? z.x + z.w : x0), far = dir > 0 ? z.x + z.w : z.x, last = n === Z.length - 1, wall = !inset || !last ? 0 : Math.abs(far - (dir > 0 ? X1 : X0)) < 0.02 ? EXT : HALF, step = !last && Z[n + 1].y > z.y ? c : !last && Z[n + 1].y < z.y ? -c : 0; out.push([near + (n ? (Z[n - 1].y < z.y ? -c * dir : Z[n - 1].y > z.y ? c * dir : 0) : 0), z.y + c], [far - wall * dir + (last ? 0 : step ? (step > 0 ? -c * dir : c * dir) : 0), z.y + c]); }); return out; };
+  if (R.length) p.push(...side(R, 1), [p2(R, 1), y1]); else p.push([x1, y1]);
+  if (L.length) p.push([p2(L, -1), y1], ...side(L, -1).reverse()); else p.push([x0, y1]);
+  function p2(Z, dir) { const z = Z.at(-1), far = dir > 0 ? z.x + z.w : z.x; return far - (inset ? (Math.abs(far - (dir > 0 ? X1 : X0)) < 0.02 ? EXT : HALF) : 0) * dir; }
+  const q = p.map(a => a.map(r3)); return q.filter((a, k) => { const b = q[(k + 1) % q.length]; return Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.002; }).filter((b, k, Q) => { const a = Q[(k + Q.length - 1) % Q.length], e = Q[(k + 1) % Q.length]; return Math.abs((b[0] - a[0]) * (e[1] - b[1]) - (b[1] - a[1]) * (e[0] - b[0])) > 1e-4; });
+}
+ArYe.unitRing = unitRing;
+// One option, solved fast enough to follow the finger.
+ArYe.quick = (v, i) => { const P = setup(v, i), b = build(P, solve(P, v.unit_mix, i.option), v); return { ...b, P, left: b.units.floors.reduce((t, f) => t + f.spare.reduce((a, s) => a + s.long, 0) * (f.to - f.from + 1), 0) }; };
 
 ArYe.stage("blocking", {
   intro: "Place the units on each floor, compare the options, and lock what you want to keep.",
@@ -203,7 +260,7 @@ ArYe.stage("blocking", {
       add("Strip " + s.strip + " filled, " + on, ft(s.long) + " left over of " + ft(run.w), "0 ft left over", false, (near ? (run.cl || run.cr ? "Units fit with " + ft(run.w + near) + " from the end wall to the stair" : "Units fit if this length is " + ft(run.w + near)) + ". " : "") + (g.fixed.length ? "Caused by a locked unit or by Concept: core position" : "Caused by Concept: units beyond the end stairs, core position or width")); }
     // Every unit, measured from its outline
     const bad = { a: [], f: [] }; let lo = {}, hi = {}, fr = {}; const n = {};
-    for (const { f, u } of all) { const s = v.unit_sizes[u.type], w = u.long - u.wl - u.wr, net = w * ((u.turn ? u.w : u.d) - EXT - COR); n[u.type] = (n[u.type] || 0) + 1; lo[u.type] = Math.min(lo[u.type] ?? 1e9, net); hi[u.type] = Math.max(hi[u.type] ?? 0, net); fr[u.type] = Math.min(fr[u.type] ?? 1e9, w); if (net < s.min - 0.1 || net > s.max + 0.1) bad.a.push([f, u, net]); if (w < v.min_frontage[u.type] - 0.01) bad.f.push([f, u, w]); }
+    for (const { f, u } of all) { const s = v.unit_sizes[u.type], w0 = u.long - u.wl - u.wr, net = w0 * ((u.turn ? u.w : u.d) - EXT - COR) + (u.more || 0), w = w0 + (u.wide || 0); n[u.type] = (n[u.type] || 0) + 1; lo[u.type] = Math.min(lo[u.type] ?? 1e9, net); hi[u.type] = Math.max(hi[u.type] ?? 0, net); fr[u.type] = Math.min(fr[u.type] ?? 1e9, w); if (net < s.min - 0.1 || net > s.max + 0.1) bad.a.push([f, u, net]); if (w < v.min_frontage[u.type] - 0.01) bad.f.push([f, u, w]); }
     for (const [f, u, net] of bad.a) add(f.type_id + " " + u.id + " net area", r1(net) + " sf", v.unit_sizes[u.type].min + "-" + v.unit_sizes[u.type].max + " sf", false, (u.lock ? "Locked unit, not moved. " : "") + SRC);
     for (const [f, u, w] of bad.f) add(f.type_id + " " + u.id + " frontage", ft(w), "At least " + v.min_frontage[u.type] + " ft", false, (u.lock ? "Locked unit, not moved. " : "") + FS);
     for (const t of T) if (n[t]) { if (!bad.a.some(b => b[1].type === t)) add(U.types[t] + " net area, all drawn", Math.round(lo[t]) + "-" + Math.round(hi[t]) + " sf", v.unit_sizes[t].min + "-" + v.unit_sizes[t].max + " sf", true, SRC); if (!bad.f.some(b => b[1].type === t)) add(U.types[t] + " frontage, narrowest", ft(fr[t]), "At least " + v.min_frontage[t] + " ft", true, FS); }
@@ -216,23 +273,24 @@ ArYe.stage("blocking", {
     const est = v.unit_mix.estimate; if (est) { add("Units placed against the estimates", o.units.totals.all + " placed", est.mix + " in the unit mix, " + est.feasibility + " in feasibility", null, "The estimates come from area alone"); add("Net area out of gross, measured", r1(o.facts.eff) + "%", est.net + "% assumed in the unit mix", null, "Measured on the plans. Change the assumption if it is far"); }
     const lane = u => u.turn ? F.wings.find(w => w.id === u.strip[0]).corridor : null, stairs = (v.cores || []).filter(c => c.stair).map(c => ({ wing: c.wing || "", x: c.stair.x + c.stair.w / 2, y: c.stair.y + c.stair.d / 2 })), way = (u, s) => { const a = lane(u), b = s.wing ? F.wings.find(w => w.id === s.wing).corridor : null, cy = F.corridor.y + F.corridor.d / 2, ax = a ? a.x + a.w / 2 : u.door[0], bx = b ? b.x + b.w / 2 : s.x; return a && b && a === b ? Math.abs(u.door[1] - s.y) : (a ? u.door[1] - cy : 0) + Math.abs(ax - bx) + (b ? s.y - cy : 0); }, walk = stairs.length && all.length ? Math.max(...all.map(q => Math.min(...stairs.map(s => way(q.u, s))))) : null;
     if (walk !== null) add("Unit door to the nearest stair, longest", ft(walk) + " along the corridor", "Limit not loaded", null, "NYC Building Code ch. 10, team to add. The walk inside the unit is not included");
+    { const N = P.groups.filter(g => !g.S && !g.strip.turn), top = P.plates.at(-1).to, whole = N.filter(g => g.n >= top - 1), n = q => q.reduce((t, g) => t + g.strip.w, 0); if (N.length) add("Rear units repeat on every floor", U.n(n(whole) / n(N) * 100) + "% of the rear", "As much as possible", n(whole) >= n(N) - 0.1 ? true : null, "Office preference: pipes and ducts go straight down, so shafts and their deductions stay the same on every floor"); }
     add("Doors facing each other across the corridor", o.facts.facing + " units", "No limit set", null, "Office judgement");
     add("Bedrooms, windows, light and air, accessibility", "", "", null, "Rooms are not drawn yet");
-    const typical_floors = P.plates.map(p => ({ id: p.id, from: p.from, to: p.to, ring: p.ring, ...(p.plain ? { plain: p.plain, dormers: p.dormers } : {}), height: p.height, gross: Math.round(Shape.area(p.ring) * 10) / 10 }));
-    return { units: { ...o.units, corridor: F.corridor, wings: F.wings || [], rooms: F.rooms || [] }, typical_floors, options, checks };
+    const typical_floors = P.plates.map(p => ({ id: p.id, from: p.from, to: p.to, ring: p.ring, ...(p.plain ? { plain: p.plain, dormers: p.dormers, bumps: p.bumps } : {}), height: p.height, gross: Math.round(Shape.area(p.ring) * 10) / 10 }));
+    return { units: { ...o.units, corridor: F.corridor, wings: F.wings || [], rooms: [...(F.rooms || []), ...o.stores.map((z, n) => ({ id: "store-" + (n + 1), name: "Storage", x: z.x, y: z.y, w: z.w, d: z.d, from: Math.min(...P.plates.filter(p => z.plates.includes(p.id)).map(p => p.from)), to: Math.max(...P.plates.filter(p => z.plates.includes(p.id)).map(p => p.to)) }))] }, typical_floors, options, checks };
   },
   // Areas follow the inside face of the walls, so the area Revit measures is the net area.
   revit(v, i, out) {
     const X0 = v.footprint.box.x0, X1 = v.footprint.box.x1, cy = v.footprint.corridor.y;
     // Service and ground floor rooms, so no floor space reaches Revit without a name.
-    const rooms = (v.footprint.rooms || []).map(q => { const s = q.y < cy, a = r3(q.x + (Math.abs(q.x - X0) < 0.01 ? EXT : HALF)), b = r3(q.x + q.w - (Math.abs(q.x + q.w - X1) < 0.01 ? EXT : HALF)), c = r3(q.y + (s ? EXT : COR)), d = r3(q.y + q.d - (s ? COR : EXT)); return b - a < 0.5 || d - c < 0.5 ? null : { op: "area", id: "blocking.room." + q.id, floors: [q.from, q.to], ring: [[a, c], [b, c], [b, d], [a, d]], name: q.name + (q.id.endsWith("-W") ? ", west" : q.id.endsWith("-E") ? ", east" : ""), type: "service", needs: ["massing"] }; }).filter(Boolean);
-    return rooms.concat(out.units.floors.flatMap(f => f.units.map(u => { if (u.turn) { const w = u.facade === "W", a = r3(u.x + (w ? EXT : COR)), b = r3(u.x + u.w - (w ? COR : EXT)), c = r3(u.y + u.wl), d = r3(u.y + u.d - u.wr); return { op: "area", id: "blocking." + f.type_id + "." + u.id, floors: [f.from, f.to], ring: [[a, c], [b, c], [b, d], [a, d]], name: u.id, type: u.type, needs: ["massing"] }; } const a = r3(u.x + u.wl), b = r3(u.x + u.w - u.wr), s = u.facade === "S", c = r3(u.y + (s ? EXT : COR)), d = r3(u.y + u.d - (s ? COR : EXT)); return { op: "area", id: "blocking." + f.type_id + "." + u.id, floors: [f.from, f.to], ring: [[a, c], [b, c], [b, d], [a, d]], name: u.id, type: u.type, needs: ["massing"] }; })));
+    const rooms = (out.units.rooms || []).map(q => { const s = q.y < cy, a = r3(q.x + (Math.abs(q.x - X0) < 0.01 ? EXT : HALF)), b = r3(q.x + q.w - (Math.abs(q.x + q.w - X1) < 0.01 ? EXT : HALF)), c = r3(q.y + (s ? EXT : COR)), d = r3(q.y + q.d - (s ? COR : EXT)); return b - a < 0.5 || d - c < 0.5 ? null : { op: "area", id: "blocking.room." + q.id, floors: [q.from, q.to], ring: [[a, c], [b, c], [b, d], [a, d]], name: q.name + (q.id.endsWith("-W") ? ", west" : q.id.endsWith("-E") ? ", east" : ""), type: "service", needs: ["massing"] }; }).filter(Boolean);
+    return rooms.concat(out.units.floors.flatMap(f => f.units.map(u => { if (u.turn) { const w = u.facade === "W", a = r3(u.x + (w ? EXT : COR)), b = r3(u.x + u.w - (w ? COR : EXT)), c = r3(u.y + u.wl), d = r3(u.y + u.d - u.wr); return { op: "area", id: "blocking." + f.type_id + "." + u.id, floors: [f.from, f.to], ring: [[a, c], [b, c], [b, d], [a, d]], name: u.id, type: u.type, needs: ["massing"] }; } if (u.bays) return { op: "area", id: "blocking." + f.type_id + "." + u.id, floors: [f.from, f.to], ring: unitRing(u, true, X0, X1), name: u.id, type: u.type, needs: ["massing"] }; const a = r3(u.x + u.wl), b = r3(u.x + u.w - u.wr), s = u.facade === "S", c = r3(u.y + (s ? EXT : COR)), d = r3(u.y + u.d - (s ? COR : EXT)); return { op: "area", id: "blocking." + f.type_id + "." + u.id, floors: [f.from, f.to], ring: [[a, c], [b, c], [b, d], [a, d]], name: u.id, type: u.type, needs: ["massing"] }; })));
   },
   render(el, ctx) { draw(el, ctx); }
 });
 
 const ui = { floor: "T2", unit: "" };
-function sheet(f, plate, v, U, big, fit = 0) { // fit: the whole plan in this many pixels, for a phone; units by type only
+function sheet(f, plate, v, U, big, fit = 0, extra = []) { // fit: the whole plan in this many pixels, for a phone; units by type only
   const F = v.footprint, X0 = F.box.x0, X1 = F.box.x1, c = F.corridor, yb = plate.box.y0, ym = plate.box.y1, yt = Math.max(...F.ring.map(p => p[1])), full = F.box.y0, outline = (more) => `<polygon points="${plate.ring.map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" ${more}/>`, Wd = fit || (big ? 960 : 300), m = fit ? [4, 22, 4, 26] : big ? [46, 66, 14, 58] : [1.5, 1.5, 1.5, 1.5];
   const s = (Wd - m[0] - m[2]) / (X1 - X0), H = (yt - full) * s + m[1] + m[3], X = x => r1(m[0] + (x - X0) * s), Y = y => r1(m[1] + (yt - y) * s), L = x => r1(x * s), ink = "var(--ink)"; let g = "";
   const rect = (x, y, w, d, fill, more = "") => `<rect x="${X(x)}" y="${Y(y + d)}" width="${L(w)}" height="${L(d)}" fill="${fill}" ${more}/>`, line = (x1, y1, x2, y2, w, more = "") => `<path d="M${X(x1)} ${Y(y1)}L${X(x2)} ${Y(y2)}" stroke="${ink}" stroke-width="${w}" fill="none" ${more}/>`;
@@ -242,14 +300,14 @@ function sheet(f, plate, v, U, big, fit = 0) { // fit: the whole plan in this ma
   g += outline(`fill="var(--bg)"`);
   // Strips without units on this floor
   for (const q of F.strips) if (q.y + q.d > yb + 2 && !plate.strips.some(p => p.facade === q.facade && p.x < q.x + q.w - 0.01 && p.x + p.w > q.x + 0.01 && p.turn === q.turn)) { const y = Math.max(q.y, yb); g += rect(q.x, y, q.w, q.y + q.d - y, "url(#bk-hatch)", `stroke="${ink}" stroke-width="${sw}"`); if (big) { const cx = X(q.x + q.w / 2), cy = Y(y + (q.y + q.d - y) / 2), t = "No units here"; if (L(q.w) > 300) g += `<rect x="${cx - 140}" y="${cy - 14}" width="280" height="28" fill="var(--bg)"/>` + text(cx, cy + 5, t, 14); } }
-  for (const q of (F.rooms || []).filter(q => q.from <= f.from && q.to >= f.to && q.y + q.d > yb + 2)) {
+  for (const q of [...(F.rooms || []), ...extra].filter(q => q.from <= f.from && q.to >= f.to && q.y + q.d > yb + 2)) {
     g += rect(q.x, q.y, q.w, q.d, "var(--fill)", `stroke="${ink}" stroke-width="${sw}"`); if (!big || fit) continue;
     const w = L(q.w), cx = X(q.x + q.w / 2), cy = Y(q.y + q.d / 2), words = q.name.split(" "), lines = []; for (const t of words) { const n = lines.length - 1; if (n >= 0 && (lines[n] + " " + t).length * 7.2 < w - 6) lines[n] += " " + t; else lines.push(t); }
-    if (Math.max(...words.map(t => t.length)) * 7.2 < w - 4) lines.forEach((t, n) => g += text(cx, cy + 5 + (n - (lines.length - 1) / 2) * 17, t, 13)); else if (w > 15) g += `<text transform="translate(${cx + 4} ${cy}) rotate(-90)" font-size="13" text-anchor="middle">${U.esc(q.name)}</text>`;
+    if (Math.max(...words.map(t => t.length)) * 7.2 < w - 4) lines.forEach((t, n) => g += text(cx, cy + 5 + (n - (lines.length - 1) / 2) * 17, t, 13)); else if (w > 15) g += `<text transform="translate(${cx + 4} ${cy}) rotate(-90)" font-size="13" text-anchor="middle">${U.esc(q.name.length * 7 < L(q.d) ? q.name : q.name.split(" ")[0])}</text>`;
   }
   for (const q of f.spare) { g += rect(q.x, q.y, q.w, q.d, "var(--spare)", `stroke="var(--unit)" stroke-width="${sw}" stroke-dasharray="4 3"`); if (big && !fit) g += `<text transform="translate(${X(q.x + q.w / 2) + 4} ${Y(q.y + q.d / 2)}) rotate(-90)" font-size="13" text-anchor="middle">Left over ${r1(q.w)} ft</text>`; }
   for (const u of f.units) {
-    const on = big && ui.unit === u.id, q = v.unit_sizes[u.type], need = v.min_frontage[u.type]; let a = rect(u.x, u.y, u.w, u.d, `var(--${u.type})`, `stroke="var(--unit)" stroke-width="${big ? 1.1 : 0.7}"`);
+    const on = big && ui.unit === u.id, q = v.unit_sizes[u.type], need = v.min_frontage[u.type]; let a = `<polygon points="${unitRing(u).map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" fill="var(--${u.type})" stroke="var(--unit)" stroke-width="${big ? 1.1 : 0.7}"/>`;
     if (big) {
       const S = u.facade === "S", cx = X(u.x + u.w / 2), cy = Y(u.y + u.d / 2), vs = Math.round((u.net / q.min - 1) * 100);
       if (fit) a += L(u.w) > 30 ? text(cx, cy + 5, SHORT[u.type], 13, ink, 'font-weight="600"') : `<text transform="translate(${cx + 4.5} ${cy}) rotate(-90)" font-size="13" font-weight="600" text-anchor="middle">${SHORT[u.type]}</text>`; else a += text(cx, cy, SHORT[u.type] + (u.corner ? "\u2605" : ""), 15, ink, 'font-weight="600"') + text(cx, cy + 17, U.n(u.net), 13);
@@ -286,7 +344,7 @@ function draw(el, ctx, focus) {
   el.innerHTML = `
     <h3 class="sub">${OPTIONS[i.option][0]}: ${sum} units</h3>
     <div class="vals" role="group" aria-label="Floor">${floors.map(q => `<button class="btn${q === f ? " main" : ""}" data-floor="${q.type_id}" aria-pressed="${q === f}">${span(q)}</button>`).join("")}</div>
-    <div class="scroll" data-plan style="margin-top:14px" tabindex="0" role="group" aria-label="Floor plan">${sheet(f, plate, v, U, true, narrow ? el.clientWidth : 0)}</div>
+    <div class="scroll" data-plan style="margin-top:14px" tabindex="0" role="group" aria-label="Floor plan">${sheet(f, plate, v, U, true, narrow ? el.clientWidth : 0, out.units.rooms.filter(q => q.id.startsWith("store-")))}</div>
     <div class="vals" style="gap:6px 18px;margin-top:10px;font-size:14px">${T.map(sw).join("")}${narrow ? "" : "<span>\u2605 Corner unit</span><span>\u25CF Door to corridor</span><span>Number: net sf</span>"}</div>
     <div class="bar" style="background:var(--fill);border-radius:12px;padding:12px 16px;justify-content:space-between"><div style="display:contents">${info}</div>${locks.length ? `<button class="btn" data-free>Unlock all (${locks.length})</button>` : ""}</div>
     <h3 class="sub">Other ways to divide it</h3><div class="cards">${cards}</div>
