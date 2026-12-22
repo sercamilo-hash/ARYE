@@ -288,5 +288,25 @@
   "change": "One control height, a grey switch, fields with their unit and no box, thin sliders. Black is only for the main action.",
   "state": "applied",
   "why": "Asked by the user"
+ },
+ {
+  "id": "C30",
+  "round": 5,
+  "critic": "page",
+  "where": "Every stage",
+  "what": "The viewer left the screen when scrolling and pages were up to 5,000 px long.",
+  "change": "Each stage is one screen with tabs; the viewer fills the Model tab.",
+  "state": "done",
+  "why": "Checked on desk and phone"
+ },
+ {
+  "id": "C31",
+  "round": 5,
+  "critic": "page",
+  "where": "Blocking, Massing and Revit model",
+  "what": "A second drawing of the same building, with other controls, sat under the viewer.",
+  "change": "One viewer. Its handles and tools now work in Concept, Blocking and Massing.",
+  "state": "done",
+  "why": "Checked on desk and phone"
  }
 ]

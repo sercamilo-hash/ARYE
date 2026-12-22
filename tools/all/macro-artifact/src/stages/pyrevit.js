@@ -56,12 +56,9 @@ ArYe.stage('pyrevit', {
   render(el, ctx) {
     const { v, out } = ctx, c = out.model.counts, open = ctx.pending.filter(n => n !== PROCESS.stages.find(t => t.id === 'pyrevit').name).length;
     const big = [[c.floors, 'floors'], [c.units, 'unit areas'], [c.unit_types, c.unit_types === 1 ? 'floor plan' : 'different floor plans'], [c.cores, c.cores === 1 ? 'core' : 'cores']]; if (c.surroundings) big.push([c.surroundings, 'existing buildings around']);
-    el.innerHTML = `<style>.pr-fig{margin:0}.pr-fig figcaption{font-size:14px;color:var(--soft);margin-top:10px}</style>
-      <div class="facts">${big.map(([n, t]) => `<span><b>${U.n(n)}</b>${t}</span>`).join('')}</div>
-      <figure class="pr-fig"><div class="ax"></div><div class="legend">${Object.keys(U.types).filter(k => v.units.totals[k]).map(k => `<span><span class="sw" style="background:var(--${k})"></span>${U.types[k]}</span>`).join('')}<span><i style="background:var(--core)"></i>Core</span></div><figcaption>The model seen from the south west. Units are painted on the south and west facades; the rear is not visible. Revit receives units as areas.</figcaption></figure>
+    el.innerHTML = `<div class="facts">${big.map(([n, t]) => `<span><b>${U.n(n)}</b>${t}</span>`).join('')}</div>
+      
       ${open ? `<p style="margin-top:14px"><b>${quantity(open, 'earlier stage')} still to approve.</b> Only approved stages go to Revit.</p>` : ''}
       <p class="note">Where it lands: the lot's zero point goes on the model's internal origin, x along the street, y towards the rear, and elevation 0 at Floor 01. A person sets true north, the survey point and the real ground elevation once.</p>`;
-    const draw = () => { const a = el.querySelector('.ax'); if (a?.clientWidth && ArYe.axon) a.innerHTML = ArYe.axon(v.volume, { width: a.clientWidth, label: 'The assembled model with unit fronts, cores and existing buildings', levels: v.levels, lot: v.boundary.ring, units: v.units, cores: v.cores, around: v.surroundings?.buildings }) };
-    draw(); let w = el.clientWidth; new ResizeObserver(() => { if (el.isConnected && Math.abs(w - el.clientWidth) > 1) { w = el.clientWidth; draw() } }).observe(el);
   }
 });

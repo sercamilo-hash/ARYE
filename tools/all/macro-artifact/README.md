@@ -47,12 +47,13 @@ A stage with a point the critic marked "Blocks" asks for a written reason before
 - Zoom in to see the length of each side and the lot numbers. They come from the city's lot data and do not replace a survey.
 
 ## Work with the building
-- **One viewer** sits in the same place in every stage from Zoning on: 3D, plan of any floor and section at any cut. It follows a control while it moves and keeps its angle, floor and cut between stages. Drag to turn, pinch or + and - to zoom, tap a floor or a unit to see it.
+- **Tabs**: each stage is one screen. **Model** holds the building and its decisions, without scrolling on a computer; its results, **Checks** and **Sheets** are in their own tabs. Zoning opens on the zoning sheet.
+- **One viewer** sits in the same place in every stage from Zoning on, except HPD and MIH rules: 3D, plan of any floor and section at any cut. It follows a control while it moves and keeps its angle, floor and cut between stages. Drag to turn, pinch or + and - to zoom, tap a floor or a unit to see it.
 - In Blocking the floors open apart. Choose a floor to lift it out, then go from unit to unit.
 - **Rooms** inside the units can be shown, light or hidden. They are a test fit made from the office frontage rule and the Unit Aggregator study; no HPD page is loaded, so every size is to verify. Choose a unit and **See the unit** for its rooms and what does not fit. Rooms do not go to Revit yet.
-- **Concept by hand**: in the viewer, in 3D or in plan, pull the round marks on the walls, dormers, wings and cores. Units, floors and floor area follow while you pull. The bar under the picture changes the shape, adds a dormer or a wing, and undoes.
+- **By hand, in Concept, Blocking and Massing**: in the viewer, in 3D or in plan, pull the round marks on the walls, dormers, wings and cores. Units, floors and floor area follow while you pull. The bar under the picture changes the shape, adds a dormer or a wing, and undoes. Choose a dormer or a wing to type its measures; choose a core to see its best places.
 - **Irregular lots**: drag a wall or the end of a wing to the lot line, or use **Follow the lot**. **Make it straight** goes back to a rectangle.
-- A dormer is added when area is missing. All dormers together stay within 40% of the street wall. **Remove dormers** keeps them out.
+- A dormer is added when area is missing. All dormers together stay within 40% of the street wall. **No dormers** keeps them out.
 - **Compare with other projects** (Blocking and Massing) puts up to three saved projects side by side and copies their unit area ranges to this one.
 
 ## Publish it on the web

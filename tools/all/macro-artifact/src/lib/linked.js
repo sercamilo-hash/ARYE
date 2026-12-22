@@ -20,32 +20,35 @@ const Linked = (() => {
     if (!full() && Object.values(now.f.can || {}).some(x => x > 1) && v.unit_mix && v.unit_sizes && v.min_frontage) { const it = Flow.follow(v, inputs, { ...c, shape: top.shape, depth: top.depth, side: top.side }); let q; do q = it.next(); while (!q.done); test(q.value.c.shape, top.depth, top.side, 8); }
     return { ...top, limit, target, plate: target > values.target_area + 1 ? 100 : plate, goal: target > values.target_area + 1 ? "max" : inputs.feasibility.goal };
   }
-  // The strip on top (area used, and the way to the maximum) and the two shared measures. Both follow the finger.
-  function panel(el, ctx) {
-    const { values: v, inputs, all, setIn, U } = ctx, limit = v.setbacks.zfa, used = all.massing?.sum?.zfa || 0, c = inputs.concept, units = v.units?.totals?.all, D = ArYe.mods.concept.inputs, here = ctx.stage, strip = document.createElement("section"), box = document.createElement("section"); let editor = null, raf = 0;
+  // Beside the viewer: the area used, the way to the maximum, the two measures both stages share, and in Blocking the units
+  // by type. preview draws a trial in the viewer; live is called for every trial, also the ones made by hand.
+  function side(el, ctx) {
+    const { values: v, inputs, setIn, preview, stage } = ctx, limit = v.setbacks.zfa, c = inputs.concept, D = ArYe.mods.concept.inputs; let raf = 0; const used = ctx.all.massing?.sum?.zfa || 0;
     const slide = (k, name) => `<label><span>${name}</span><input type="number" data-both="${k}" min="${D[k].min}" max="${D[k].max}" step="${D[k].step}" value="${c[k]}"><em>ft</em><input type="range" data-both="${k}" aria-label="${name}" min="${D[k].min}" max="${D[k].max}" step="${D[k].step}" value="${c[k]}"></label>`;
-    strip.className = "both strip"; strip.innerHTML = `<div class="meter"><p><b data-now></b> <span data-diff></span> <span>of ${N(limit)} sf ZFA, <span data-pc></span></span></p><div class="track" role="img"><i></i></div><p class="edread" aria-live="polite"></p></div><button class="btn main" data-max>Reach max ZFA</button><div class="offer" role="status"></div>`;
-    box.className = "both"; box.innerHTML = `<div class="fields">${slide("depth", "Building depth")}${slide("side", "Open space at the side")}</div><button class="btn across" data-v="${here === "massing" ? "blocking" : "massing"}">${here === "massing" ? "See the units in Blocking" : "See the volume in Massing"}</button>`;
-    const $ = q => strip.querySelector(q), offer = $(".offer");
-    const show = (zfa, o) => { const pc = limit ? zfa / limit * 100 : 0, diff = Math.round(zfa - used); $("[data-now]").textContent = N(zfa) + " sf"; $("[data-now]").className = zfa > limit + 1 ? "bad" : ""; $("[data-diff]").textContent = o && diff ? `(${diff > 0 ? "+" : ""}${N(diff)})` : ""; $("[data-pc]").textContent = U.n(pc, 1) + "%"; $(".track").setAttribute("aria-label", `${U.n(pc, 1)} percent of the permitted floor area`); $(".track i").style.width = Math.min(100, pc) + "%";
-      const f = o?.f, d = f?.dormerRule, bad = o ? o.checks.filter(q => q.ok === false) : []; $(".edread").innerHTML = bad.length ? `<span class="bad">${U.esc(`${bad[0].rule}: ${bad[0].measured}, ${String(bad[0].limit).toLowerCase()}`)}${bad.length > 1 ? `, and ${bad.length - 1} more` : ""}</span>` : o ? `${f.floors} floors, ${r(f.depth)} ft deep${d ? `, dormers <span class="${d.ok ? "" : "bad"}">${Math.round(d.share * 10) / 10}% of the street wall</span>` : ""}` : `${all.massing?.sum?.floors || 0} floors${units ? `, ${units} units` : ""}`; };
-    const back = () => { show(used); editor?.reset(); };
-    show(used);
-    el.prepend(box); editor = Editor.mount(el, { ...ctx, live: (o, on) => on ? show(o.f.zfa, o) : show(used) });
-    el.querySelector(".edfloors")?.after(box); el.prepend(strip);
-    box.addEventListener("input", e => { e.stopPropagation(); const k = e.target.dataset.both; if (!k) return; const x = +e.target.value; box.querySelectorAll(`[data-both="${k}"]`).forEach(q => { if (q !== e.target) q.value = x; }); if (!e.target.checkValidity() || raf) return; raf = requestAnimationFrame(() => { raf = 0; if (!box.isConnected) return; const t = { ...c, [k]: +box.querySelector(`[data-both="${k}"]`).value }, o = Editor.run(v, t); show(o.f.zfa, o); editor?.show(o, t); }); });
-    box.addEventListener("change", e => { const k = e.target.dataset.both; if (!k) return; e.stopPropagation(); if (!e.target.checkValidity()) return e.target.reportValidity(); setIn({ concept: { [k]: +e.target.value } }, `${D[k].label}: ${e.target.value} ft, in Blocking and Massing`); });
+    el.innerHTML = `<div class="meter"><p><b data-now></b> <span data-diff></span><br><span>of ${N(limit)} sf ZFA, <span data-pc></span></span></p><div class="track" role="img"><i></i></div><p class="edread" aria-live="polite"></p></div><button class="btn main" data-max>Reach max ZFA</button><div class="offer" role="status"></div>${stage === "concept" ? "" : `<div class="fields">${slide("depth", "Building depth")}${slide("side", "Open space at the side")}</div>`}${stage === "blocking" ? '<div class="edlive"></div>' : ""}`;
+    const $ = q => el.querySelector(q), offer = $(".offer");
+    function live(t, zfa) {
+      const o = Editor.run(v, t || c), f = o.f, z = zfa ?? used, pc = limit ? z / limit * 100 : 0, diff = Math.round(z - used), d = f.dormerRule, bad = o.checks.filter(q => q.ok === false);
+      $("[data-now]").textContent = N(z) + " sf"; $("[data-now]").className = z > limit + 1 ? "bad" : ""; $("[data-diff]").textContent = t && diff ? `(${diff > 0 ? "+" : ""}${N(diff)})` : ""; $("[data-pc]").textContent = U.n(pc, 1) + "%"; $(".track").setAttribute("aria-label", `${U.n(pc, 1)} percent of the permitted floor area`); $(".track i").style.width = Math.min(100, pc) + "%";
+      $(".edread").innerHTML = bad.length ? `<span class="bad">${U.esc(`${bad[0].rule}: ${bad[0].measured}, ${String(bad[0].limit).toLowerCase()}`)}${bad.length > 1 ? `, and ${bad.length - 1} more` : ""}</span>` : `${f.floors} floors, ${r(f.depth)} ft deep${d ? `, dormers <span class="${d.ok ? "" : "bad"}">${Math.round(d.share * 10) / 10}% of the street wall</span>` : ""}`;
+      if ($(".edlive") && v.unit_mix && v.unit_sizes && v.min_frontage) { const u = Flow.units(v, o, inputs.blocking); if (u) $(".edlive").innerHTML = Flow.reading(u, v, U); }
+      if (t) el.querySelectorAll("[data-both]").forEach(q => { if (q !== document.activeElement) { q.value = t[q.dataset.both]; if (q.type === "range") fillRange(q); } });
+    }
+    live();
+    el.addEventListener("input", e => { const k = e.target.dataset.both; if (!k) return; e.stopPropagation(); el.querySelectorAll(`[data-both="${k}"]`).forEach(q => { if (q !== e.target) { q.value = e.target.value; if (q.type === "range") fillRange(q); } }); if (!e.target.checkValidity() || raf) return; raf = requestAnimationFrame(() => { raf = 0; if (el.isConnected) preview({ ...c, [k]: +$(`[data-both="${k}"]`).value }); }); });
+    el.addEventListener("change", e => { const k = e.target.dataset.both; if (!k) return; e.stopPropagation(); cancelAnimationFrame(raf); raf = 0; if (!e.target.checkValidity()) return e.target.reportValidity(); setIn({ concept: { [k]: +e.target.value } }, `${D[k].label}: ${e.target.value} ft`); });
     // The maximum is shown first, with what it changes; the person decides.
     $("[data-max]").onclick = () => {
       const b = best(v, inputs), end = b.zfa / limit * 100, why = end > 99 ? "" : `The shapes this page knows reach ${U.n(end, 1)}% here. The rest needs a second building or a design by hand.`, plate = inputs.feasibility.plate;
       if (Math.abs(b.depth - c.depth) < .01 && Math.abs(b.side - c.side) < .01 && b.shape === c.shape && b.plate === plate) return offer.innerHTML = `<p>This is already the most: ${N(b.zfa)} sf. ${why}</p>`;
-      const t = { ...c, depth: b.depth, side: b.side, shape: b.shape }, o = Editor.run({ ...v, target_area: b.target }, t), S = Shape.read(b.shape), was = Shape.read(c.shape), say = [];
-      if (b.depth !== c.depth) say.push(`Building depth ${r(c.depth)} to ${r(b.depth)} ft`); if (b.side !== c.side) say.push(`Open side ${r(c.side)} to ${r(b.side)} ft`); if (b.shape !== c.shape) say.push(`Shape: ${S.wings.length ? U.n(S.wings.length) + (S.wings.length > 1 ? " wings" : " wing") : "no wings"}, ${Object.values(S.past).some(x => x > 0) ? "walls that follow the lot, " : ""}${S.dormers.length ? S.dormers.length + (S.dormers.length > 1 ? " dormers" : " dormer") : "no dormers"}`); if (b.plate !== plate) say.push("In Feasibility, floor area to study: Max FAR");
-      show(b.zfa, o); editor?.show(o, t); offer.innerHTML = `<ul>${say.map(x => `<li>${U.esc(x)}</li>`).join("")}</ul>${why ? `<p>${why}</p>` : ""}<div class="edbtn"><button class="btn main" data-use>Use it</button><button class="btn" data-keep>Keep mine</button></div>`; $("[data-use]").focus({ preventScroll: true });
-      $("[data-keep]").onclick = () => { offer.innerHTML = ""; back(); $("[data-max]").focus({ preventScroll: true }); };
-      $("[data-use]").onclick = () => { Editor.past.push({ ...Object.fromEntries(["shape", "depth", "side", "street", "side_at"].map(k => [k, c[k]])), goal: inputs.feasibility.goal }); setIn({ concept: { depth: b.depth, side: b.side, shape: b.shape }, ...(b.plate !== plate ? { feasibility: { goal: "max" } } : {}) }, `Max ZFA: ${N(b.zfa)} sf, in Blocking and Massing`); };
+      const t = { ...c, depth: b.depth, side: b.side, shape: b.shape }, S = Shape.read(b.shape), say = [], goal = b.plate !== plate ? { goal: "max" } : null;
+      if (b.depth !== c.depth) say.push(`Building depth ${r(c.depth)} to ${r(b.depth)} ft`); if (b.side !== c.side) say.push(`Open side ${r(c.side)} to ${r(b.side)} ft`); if (b.shape !== c.shape) say.push(`Shape: ${S.wings.length ? U.n(S.wings.length) + (S.wings.length > 1 ? " wings" : " wing") : "no wings"}, ${Object.values(S.past).some(x => x > 0) ? "walls that follow the lot, " : ""}${S.dormers.length ? S.dormers.length + (S.dormers.length > 1 ? " dormers" : " dormer") : "no dormers"}`); if (goal) say.push("In Feasibility, floor area to study: Max FAR");
+      preview(t, goal); offer.innerHTML = `<ul>${say.map(x => `<li>${U.esc(x)}</li>`).join("")}</ul>${why ? `<p>${why}</p>` : ""}<div class="edbtn"><button class="btn main" data-use>Use it</button><button class="btn" data-keep>Keep mine</button></div>`; $("[data-use]").focus({ preventScroll: true });
+      $("[data-keep]").onclick = () => { offer.innerHTML = ""; preview(null); $("[data-max]").focus({ preventScroll: true }); };
+      $("[data-use]").onclick = () => { Editor.past.push({ ...Object.fromEntries(["shape", "depth", "side", "street", "side_at"].map(k => [k, c[k]])), goal: inputs.feasibility.goal }); setIn({ concept: { depth: b.depth, side: b.side, shape: b.shape }, ...(goal ? { feasibility: goal } : {}) }, `Max ZFA: ${N(b.zfa)} sf`); };
     };
+    return live;
   }
-  return { best, panel };
+  return { best, side };
 })();
 globalThis.Linked = Linked;

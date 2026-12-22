@@ -370,5 +370,5 @@ function draw(el, ctx, focus) {
   el.querySelectorAll("[data-unit]").forEach(b => { b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.onclick(); } }; });
   on("[data-lock]", () => ctx.set("locks", u.lock ? locks.filter(l => l !== u.lock).join("; ") : [...locks, `${u.group}/${u.strip}:${u.type}:${r3(u.at - (q => q.turn ? q.y : q.x)(v.footprint.plates.find(p => p.id === u.group).strips.find(s => s.id === u.strip)))}:${u.long}`].join("; ")));
   on("[data-free]", () => ctx.set("locks", ""));
-  Linked.panel(el, { ...ctx, stage: 'blocking' }); Compare.panel(el, ctx); if (focus) el.querySelector(focus)?.focus({ preventScroll: true });
+  Compare.panel(el, ctx); if (focus) el.querySelector(focus)?.focus({ preventScroll: true });
 }

@@ -15,15 +15,16 @@ const { chromium, devices } = require('playwright'); fs.mkdirSync(out, { recursi
     const stages = ['home', ...await p.evaluate(() => PROCESS.stages.map(t => t.id)), 'revit'];
     for (const s of stages) {
       await p.evaluate(s => { const x = document.createElement('button'); x.dataset.v = s; document.body.append(x); x.click(); x.remove(); scrollTo(0, 0); }, s); await p.waitForTimeout(350);
-      if (s === 'massing' && mode === 'desk') { const d = p.locator('.editor button', { hasText: 'Add dormer' }); if (await d.count() && await d.isEnabled()) { await d.click(); await p.waitForTimeout(500); await p.screenshot({ path: `${out}/massing-dormer-${mode}.png` }); await p.locator('.editor button', { hasText: 'Undo' }).click(); await p.waitForTimeout(400); } }
-      await p.screenshot({ path: `${out}/${s}-${mode}.png` }); await p.addStyleTag({ content: '.dock{position:static!important}' }).then(async h => { await p.screenshot({ path: `${out}/${s}-${mode}-full.png`, fullPage: true }); await h.evaluate(x => x.remove()); });
+for (const tab of ['', ...await p.evaluate(() => [...document.querySelectorAll('[data-tab]')].filter(b => b.ariaSelected !== 'true').map(b => b.dataset.tab))]) {
+      if (tab) { await p.evaluate(t => document.querySelector(`[data-tab="${t}"]`).click(), tab); await p.waitForTimeout(250); } const file = s + (tab ? '-' + tab : '');
+      await p.screenshot({ path: `${out}/${file}-${mode}.png` }); await p.addStyleTag({ content: '.dock{position:static!important}' }).then(async h => { await p.screenshot({ path: `${out}/${file}-${mode}-full.png`, fullPage: true }); await h.evaluate(x => x.remove()); });
       found.push(await p.evaluate(({ s, mode }) => {
         const see = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }, main = document.querySelector('main') || document.body, name = e => (e.getAttribute('aria-label') || e.textContent || e.name || e.tagName).trim().slice(0, 40);
         const small = [...main.querySelectorAll('button,select,summary,input:not([type=range])')].filter(see).filter(e => { const r = e.getBoundingClientRect(); return !/^Explain /.test(name(e)) && Math.min(r.height, r.width) < (mode === 'desk' ? 28 : 32); }).map(name);
         const tiny = [...main.querySelectorAll('p,span,td,th,small,label,text')].filter(see).filter(e => e.textContent.trim() && !e.children.length && parseFloat(getComputedStyle(e).fontSize) * (e.ownerSVGElement ? (e.getScreenCTM()?.a || 1) : 1) < 11).map(name);
         return { mode, stage: s, wider: Math.max(0, document.documentElement.scrollWidth - innerWidth), height: document.documentElement.scrollHeight, words: main.innerText.split(/\s+/).length, small: [...new Set(small)].slice(0, 12), tiny: [...new Set(tiny)].slice(0, 12), fails: main.innerText.match(/\b\d+ fails?\b/g) || [] };
-      }, { s, mode }));
-    }
+      }, { s: file, mode }));
+    } }
   }));
   await b.close(); fs.writeFileSync(`${out}/measures.json`, JSON.stringify(found, null, 1));
   for (const f of found) if (f.error || f.wider || f.small.length || f.tiny.length || f.fails.length) console.log(f.mode, f.stage || '', f.error || '', f.wider ? `wider by ${f.wider}` : '', f.small.length ? 'small: ' + f.small.join(' | ') : '', f.tiny.length ? 'tiny: ' + f.tiny.join(' | ') : '', f.fails.length ? 'fails: ' + f.fails.join(' | ') : '');
