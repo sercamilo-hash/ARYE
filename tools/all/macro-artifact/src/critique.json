@@ -1,19 +1,19 @@
 [
   {
     "stage": "mix",
-    "where": "All 122 units",
+    "where": "All 131 units",
     "what": "No size rule is chosen. The page compares each unit with 400, 575, 775 and 950 sf, but ZR 27-16 asks for an average of the affordable units of each type. The averages drawn are 340, 540, 708 and 916 sf, and no unit is marked affordable yet.",
     "severity": "Blocks",
     "cause": "rules",
-    "fix": "Choose the size rule, and have a person confirm how it is measured. If every unit must reach the minimum, 104 units fit, 18 fewer."
+    "fix": "Choose the size rule, and have a person confirm how it is measured. If every unit must reach the minimum, fewer units fit: choose it and read the new count."
   },
   {
     "stage": "concept",
     "where": "Floors 9 to 11",
-    "what": "All 18 units up here face north, because the corridor takes the sunny side.",
-    "severity": "Fix",
+    "what": "6 of the 9 units on each of these floors face north. The setback takes the sunny side, and only the dormer brings units back to it.",
+    "severity": "Preference",
     "cause": "concept",
-    "fix": "Add a dormer 72.5 ft wide that starts 115.5 ft from the west wall: 131 units instead of 122 and 99,741 sf instead of 94,816, with units on the sunny side. Part of the terrace is lost."
+    "fix": "Move or split the dormer along the street to choose which units get the sun. All dormers together stop at 40% of the street wall."
   },
   {
     "stage": "blocking",
@@ -21,7 +21,7 @@
     "what": "The east side is 12 ft from the lot line, so windows there are extra light and cannot be the ones a room needs by law (20 ft, ZR 23-372, to verify).",
     "severity": "Fix",
     "cause": "concept",
-    "fix": "Keep 12 ft and put every required window on the street or the yard. Opening 20 ft gives two units per floor windows on two sides, but costs 7 units and 4,035 sf."
+    "fix": "Keep 12 ft and put every required window on the street or the yard. Opening 20 ft costs 4 units and 4,239 sf, and rooms stop fitting in 50 units instead of 11."
   },
   {
     "stage": "concept",
@@ -29,7 +29,7 @@
     "what": "The corridor is 188 ft long with one window, at the east end. From the west end it is 94 ft to the elevators, and the last 30 ft is a dead end with no daylight.",
     "severity": "Fix",
     "cause": "concept",
-    "fix": "Compare Two end cores: the same 122 units, no dead end and 79 ft to an elevator. Each end then has one elevator, and the longest walk to a stair grows from 52 to 83 ft."
+    "fix": "Compare Two end cores: the same 131 units, no dead end and 79 ft to an elevator. Each end then has one elevator, the longest walk to a stair grows from 57 to 88 ft, and rooms do not fit in 22 units instead of 11."
   },
   {
     "stage": "concept",

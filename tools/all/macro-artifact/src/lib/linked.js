@@ -13,7 +13,7 @@ const Linked = (() => {
     const full = () => top.zfa > limit * 0.995, sweep = (f, step) => { for (const side of sides) for (let depth = 45; depth <= deep; depth += step) f(depth, side); };
     // The simplest building first: only when it falls short, dormers; then wings.
     sweep((d, s) => test(c.shape, d, s, 0), 0.5);
-    const dorm = o => o.f.up > 0 && o.f.floors > o.f.split && o.f.split ? [{ x: Math.floor(o.f.W * 0.6), w: Math.floor(o.f.W * 0.4), n: 0, d: 0 }] : [];
+    const dorm = o => o.f.up > 0 && o.f.floors > o.f.split && o.f.split ? [Shape.start(o.f)] : [];
     if (!full() && !mine.dormers.length) sweep((d, s) => { const o = Editor.run(v, { ...c, depth: d, side: s }), q = dorm(o); if (q.length) test(Shape.write({ ...mine, dormers: q }), d, s, 1); }, 3);
     if (!full()) for (const [n, k] of ["L", "T", "U", "E"].entries()) { sweep((d, s) => { const o = Editor.run(v, { ...c, shape: "", depth: d, side: s }), w = Editor.plan(k, o.f, c.corridor, fits); if (w) for (const q of [[], dorm(o)]) test(Shape.write({ dormers: q, wings: w, cores: {} }), d, s, 2 + n + q.length / 2); }, 3); if (full()) break; }
     // An irregular lot: the walls follow it when that gives more.

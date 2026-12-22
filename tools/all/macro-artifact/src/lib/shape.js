@@ -11,6 +11,8 @@ const Shape = (() => {
       if (k === "dormer" && n[1] > 0) o.dormers.push({ x: n[0], w: n[1], n: n[2] || 0, d: n[3] || 0 }); else if (k === "wing" && n[1] > 0 && n[2] > 0) o.wings.push({ x: n[0], w: n[1], d: n[2] }); else if (/^past-[SENW]$/.test(k)) o.past[k.slice(5)] = Math.max(0, n[0]); else if (/^core-[A-Z]{1,2}$/.test(k)) o.cores[k.slice(5)] = n[0]; }
     return o; };
   const tenth = x => Math.round(x * 100) / 100, write = o => [...Object.entries(o.past || {}).filter(q => q[1] > 0.04).map(([k, x]) => `past-${k} ${tenth(x)}`), ...o.dormers.filter(q => !q.auto).map(q => `dormer ${tenth(q.x)} ${tenth(q.w)} ${q.n || 0} ${half(q.d || 0)}`), ...o.wings.map(q => `wing ${half(q.x)} ${half(q.w)} ${half(q.d)}`), ...Object.entries(o.cores).map(([k, x]) => `core-${k} ${half(x)}`)].join("; ");
+  // The dormer proposed first: 40% of the street wall, away from the side that steps back on a second street.
+  const start = f => { const w = Math.floor(f.W * 0.4); return { x: Math.max(f.cutW || 0, Math.min(Math.floor(f.W * 0.6), Math.floor(f.W - (f.cutE || 0) - w))), w, n: 0, d: 0 }; };
   // Pieces in a row: each keeps its place, moves to the nearest free one, or shrinks at the end of the wall.
   const row = (list, W, gap, min) => { const L = list.map(q => ({ ...q, w: Math.max(min, Math.min(q.w, W)) })).sort((a, b) => a.x - b.x), out = []; let at = 0;
     for (const q of L) { const x = Math.max(at, Math.min(q.x, W - q.w)), w = Math.min(q.w, W - x); if (w < min - 0.01) continue; out.push({ ...q, x: r(x), w: r(w) }); at = x + w + gap; } return out; };
@@ -29,6 +31,6 @@ const Shape = (() => {
   const MOST = 0.4, cap = (L, W, min) => { let left = W * MOST + 0.005; return L.flatMap(q => { const w = Math.min(q.w, Math.floor(left * 100) / 100); if (w < min) return []; left -= w; return [{ ...q, w: r(w) }]; }); }, spare = (L, W, but = -1) => Math.max(0, Math.floor((W * MOST - L.reduce((t, q, n) => t + (n === but ? 0 : q.w), 0)) * 100) / 100);
   const dormers = (plates, W, top) => { const L = plates.map(p => ({ up: p.z1 - top, share: p.dormers.reduce((t, q) => t + q.w, 0) / W * 100 })).filter(q => q.share); if (!L.length) return null;
     const worst = L.reduce((a, b) => b.share > a.share ? b : a); return { ok: worst.share <= 40.05, share: worst.share, up: worst.up }; };
-  return { read, write, cap, spare, row, outline, area, dormers, half, SEE, COURT, BOTH };
+  return { start, read, write, cap, spare, row, outline, area, dormers, half, SEE, COURT, BOTH };
 })();
 globalThis.Shape = Shape;

@@ -326,8 +326,8 @@
   "where": "Concept, narrow lots",
   "what": "Every lot opens with the same depth, side space and core. A lot of 75 x 100 gives 19 units; other settings give 51.",
   "change": "Choose the starting values for each lot by calculation.",
-  "state": "proposed",
-  "why": "Changes the defaults of the office. The 51 leave the stairs too close"
+  "state": "done",
+  "why": "Built as lib/fit.js. Nine lots measured: more units in eight, same in one, no failing check in Concept except the core on a 25 ft lot"
  },
  {
   "id": "C34",
@@ -336,8 +336,8 @@
   "where": "Concept, corner lots",
   "what": "The upper setback on the second street is not modelled, so it fails on all three corner lots tried.",
   "change": "Cut the upper floors on every street.",
-  "state": "proposed",
-  "why": "Known limit, now measured"
+  "state": "done",
+  "why": "Upper floors, cores, units and corridor step back. Not yet with a wing on that street or a plan that follows the lot"
  },
  {
   "id": "C35",
@@ -356,8 +356,8 @@
   "where": "Concept, Paths",
   "what": "The best path adds 4 units but does not say how many units have no workable plan.",
   "change": "Count them in the ranking and show them on each card.",
-  "state": "proposed",
-  "why": "The limits of the room test come from studies, a person confirms them"
+  "state": "done",
+  "why": "Counted on every path and in Blocking"
  },
  {
   "id": "C37",
@@ -366,8 +366,8 @@
   "where": "Unit mix",
   "what": "The mix applies net over gross to zoning floor area: 123 units, and 131 are drawn.",
   "change": "Use the gross area.",
-  "state": "proposed",
-  "why": "Checked in the code"
+  "state": "done",
+  "why": "137 estimated, 135 in Feasibility, 131 drawn, and the drawn count goes first"
  },
  {
   "id": "C38",
@@ -376,8 +376,8 @@
   "where": "Concept, Paths and critic notes",
   "what": "The network ignores the automatic dormer, and two notes describe another building.",
   "change": "Read the real floors, and tie each note to its design.",
-  "state": "proposed",
-  "why": "Checked in the code"
+  "state": "done",
+  "why": "Dormers read from the real floors, notes measured again"
  },
  {
   "id": "C39",
@@ -416,7 +416,17 @@
   "where": "Phone header",
   "what": "The next stage looks approved in the progress bar.",
   "change": "Black outline for the next one.",
-  "state": "proposed",
-  "why": "Seen in the screenshots"
+  "state": "done",
+  "why": "White with a black outline"
+ },
+ {
+  "id": "C43",
+  "round": 7,
+  "critic": "page",
+  "where": "Projects",
+  "what": "Projects were a grid of cards on the overview, far from the other stages.",
+  "change": "One menu beside the lot, on every stage. The stage on screen stays, and work that was not saved is kept.",
+  "state": "done",
+  "why": "Asked by the user, checked on desk and phone"
  }
 ]

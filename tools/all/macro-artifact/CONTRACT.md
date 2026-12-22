@@ -96,6 +96,7 @@ The starting project is invented and says so. No real address, BBL, client or pr
 ## Live plan, core places and paths
 
 - `src/lib/flow.js`: `units` solves one option of Blocking fast enough to follow the pointer; `rail` measures every place of a core piece along the corridor; `rank` picks up to three; `settle` moves all pieces until nothing improves.
+- `src/lib/fit.js`: `start` measures about 50 real buildings on a lot and returns the first values of Concept. The page calls it when the lot or the zoning changes, only while nobody has changed or approved Concept. `tight` counts units whose rooms do not fit.
 - `src/lib/paths.js`: `search` calculates real buildings for each combination of plan, unit depths, building depth, dormers, tower and core. Nothing is learned: the same project gives the same network.
 - Both are generators, run in slices between frames. They use `Editor.run`, the same calculation as Concept. Never write a second, simpler calculation for a preview.
 - Lower cost is better: broken rules first, then front left over, distance to the mix, and area lost.

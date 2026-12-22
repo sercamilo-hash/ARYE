@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-22T20:45Z
+Last round: 2026-12-22T23:10Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -33,3 +33,5 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L25 | A lot with four sides is not always a rectangle. Compare its area with its box, never count its sides. Massing gave a false failure on slanted lots. | Improvement round, 2026-12-22 | code | 1 | testing |
 | L26 | One good sample hides weak cases. Measure narrow, corner and deep lots too, on every change. | Review of all stages, 2026-12-22 | code | 1 | testing |
 | L27 | A field name that means something to the page must not be used for something else. Feasibility used the name of a reason to wait and never reached Revit. | Review of all stages, 2026-12-22 | code | 1 | testing |
+| L28 | One set of starting values does not fit every lot. Measure the options on the real lot and start from the best, and never touch a building a person already changed. | Nine lots measured, 2026-12-22 | code | 1 | testing |
+| L29 | A recommendation must say what does not work in it. The best path did not count units whose rooms do not fit. | Review of the paths, 2026-12-22 | code | 1 | testing |
