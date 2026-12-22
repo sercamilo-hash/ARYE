@@ -19,3 +19,5 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L11 | Everything delivered to the office is in English. | User correction, 2026-12-22 | skill | 1 | approved |
 | L12 | Generated code goes to GitHub with run instructions for its stage. | User request, 2026-12-22 | skill | 1 | approved |
 | L13 | Every stage sends its own Revit instructions. The AI sends one short call; geometry travels in a file and only changes are sent. | User request, 2026-12-22 | code | 1 | approved |
+| L14 | Projects differ, so a stage is one data entry and one file that can be added without touching the rest. | User request, 2026-12-22 | skill | 1 | approved |
+| L15 | The office name is written in capitals, with a vertical bar between AR and YE. | User correction, 2026-12-22 | person | 1 | approved |

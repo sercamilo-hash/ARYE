@@ -1,0 +1,653 @@
+# -*- coding: utf-8 -*-
+"""Applies a stage file from the Lot to Revit page to the open Revit model.
+
+    apply_stage(file="massing.json", stage="massing")            one stage
+    apply_stage(file="changes.json", stage="all")                every approved change
+    apply_stage(file="massing.json", stage="massing", dry_run=True)
+
+Returns ONE short line, so the reply through an MCP costs few tokens.
+
+STATUS: the pure part (reading, checking, planning) is tested with plain Python.
+THE REVIT PART HAS NOT BEEN RUN INSIDE REVIT. It was only exercised against a small
+imitation of the API. Try it first on a copy of a model. Written for Revit 2026 and
+pyRevit's IronPython engine; it must be called on Revit's main thread (pyRevit does this).
+
+What it does
+- Everything in the file goes in one transaction: all of it, or nothing. One Undo reverts it.
+- Each element carries its id, so a later file updates it instead of drawing it twice.
+- The version of each stage is kept in the model. A file made for another version is refused.
+- It deletes only what it created. A level with other people's work on it is not removed.
+  Tags and dimensions that depend on a removed element disappear with it, as always in Revit.
+
+Placement
+- Coordinates are local to the lot, in feet. The lot's (0, 0) goes on the model's INTERNAL
+  ORIGIN: x along the street (project east), y to the rear (project north), z = 0 at Floor 01.
+- True north, the survey point and the real ground elevation are set once by a person.
+
+What each operation becomes
+- level: Level. line: model lines. mass: DirectShape in the Mass category (turn on Show Mass).
+- area: area boundary lines plus an Area on each floor, in the first area scheme that is not
+  gross building, or in the one named in `scheme`.
+- param: a text project parameter, created if it does not exist.
+- hide: hidden in every view that exists now; views made later are covered by the next run.
+"""
+import glob
+import io
+import json
+import math
+import os
+import re
+import uuid
+
+SCHEMA = "arye-revit/1"
+STAGES = ["lot", "zoning", "rules", "feasibility", "concept", "mix", "blocking", "massing", "pyrevit"]
+# Order inside Revit: areas need levels, hiding comes last.
+KINDS = ["level", "line", "mass", "area", "param", "hide"]
+FIELDS = {"level": ["name", "z"], "line": ["style"], "mass": ["name", "ring", "z0", "z1"],
+          "area": ["floors", "ring", "name", "type"], "param": ["target", "name", "value"], "hide": ["target"]}
+STYLES = ["property", "setback", "corridor"]
+MAX_ERRORS = 5
+try:
+    TEXT = basestring  # noqa: F821  IronPython 2.7
+except NameError:
+    TEXT = str
+
+
+# ---- Pure part: no Revit ----
+
+def version_of(text):
+    """Same hash as Engine.hash in the page, for plain ASCII text."""
+    h = 0x811c9dc5
+    for c in text:
+        h = ((h ^ ord(c)) * 16777619) & 0xFFFFFFFF
+    out = ""
+    while h:
+        h, r = divmod(h, 36)
+        out = "0123456789abcdefghijklmnopqrstuvwxyz"[r] + out
+    return out
+
+
+NEVER_SENT = version_of("[]")
+
+
+def number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and not math.isnan(x) and not math.isinf(x)
+
+
+def signed_area(ring):
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in edges(ring)) / 2.0
+
+
+def edges(pts, closed=True):
+    pairs = list(zip(pts, pts[1:]))
+    return pairs + [(pts[-1], pts[0])] if closed else pairs
+
+
+def level_id(floor):
+    return "massing.L%02d" % floor
+
+
+def matches(target, item_id):
+    return item_id.startswith(target[:-1]) if target.endswith("*") else item_id == target
+
+
+def parts_of(op):
+    """How many Revit elements one operation makes."""
+    if op["op"] == "line":
+        return len(edges(op.get("ring") or op["pts"], "ring" in op))
+    if op["op"] == "area":
+        return (op["floors"][1] - op["floors"][0] + 1) * (1 + len(op["ring"]))
+    return 1
+
+
+def inner_point(ring):
+    """A point well inside the outline, also for L and U shapes."""
+    ys = sorted(set(p[1] for p in ring))
+    best = None
+    for low, high in zip(ys, ys[1:]):
+        y = (low + high) / 2.0
+        xs = sorted(a[0] + (y - a[1]) * (b[0] - a[0]) / float(b[1] - a[1])
+                    for a, b in edges(ring) if (a[1] > y) != (b[1] > y))
+        for left, right in zip(xs[::2], xs[1::2]):
+            room = min(right - left, high - low)
+            if best is None or room > best[0]:
+                best = (room, (left + right) / 2.0, y)
+    return best[1], best[2]
+
+
+def check_points(pts, least):
+    if not isinstance(pts, list) or len(pts) < least:
+        return "needs at least %d points" % least
+    if not all(isinstance(p, list) and len(p) == 2 and number(p[0]) and number(p[1]) for p in pts):
+        return "has a point that is not two numbers"
+    if any(abs(a[0] - b[0]) < 0.01 and abs(a[1] - b[1]) < 0.01 for a, b in zip(pts, pts[1:])):
+        return "repeats a point"
+    return None
+
+
+def check_op(op, stage):
+    """Returns what is wrong with one operation, or None."""
+    if not isinstance(op, dict) or not isinstance(op.get("id"), TEXT):
+        return "An operation has no id"
+    name, kind = op["id"], op.get("op")
+    if kind not in FIELDS:
+        return "%s: unknown operation %s" % (name, kind)
+    if not name.startswith(stage + "."):
+        return "%s: does not belong to %s" % (name, stage)
+    lost = [f for f in FIELDS[kind] if op.get(f) is None]
+    if lost:
+        return "%s: lacks %s" % (name, ", ".join(lost))
+    bad = [f for f in ("name", "type", "target", "style") if f in op and (not isinstance(op[f], TEXT) or not op[f])]
+    if bad:
+        return "%s: %s is not text" % (name, bad[0])
+    if not isinstance(op.get("needs", []), list) or any(n not in STAGES for n in op.get("needs", [])):
+        return "%s: needs an unknown stage" % name
+    if kind == "level" and not number(op["z"]):
+        return "%s: z is not a number" % name
+    if kind == "line":
+        if op["style"] not in STYLES:
+            return "%s: unknown line style" % name
+        if "ring" not in op and "pts" not in op:
+            return "%s: has no points" % name
+        fault = check_points(op["ring"], 3) if "ring" in op else check_points(op["pts"], 2)
+        if fault:
+            return "%s: %s" % (name, fault)
+    if kind in ("mass", "area"):
+        fault = check_points(op["ring"], 3)
+        if fault:
+            return "%s: %s" % (name, fault)
+        a, b = op["ring"][0], op["ring"][-1]
+        if abs(a[0] - b[0]) < 0.01 and abs(a[1] - b[1]) < 0.01:
+            return "%s: outline must not repeat its first point" % name
+        if signed_area(op["ring"]) <= 0.01:
+            return "%s: outline is empty or clockwise" % name
+    if kind == "mass" and not (number(op["z0"]) and number(op["z1"]) and op["z1"] - op["z0"] > 0.01):
+        return "%s: top is not above bottom" % name
+    if kind == "area":
+        f = op["floors"]
+        if not (isinstance(f, list) and len(f) == 2 and all(isinstance(n, int) for n in f) and 1 <= f[0] <= f[1]):
+            return "%s: floors must be [first, last]" % name
+    if kind == "param" and not (number(op["value"]) or isinstance(op["value"], TEXT)):
+        return "%s: value must be text or a number" % name
+    return None
+
+
+def read(data, stage):
+    """Returns (packs, errors) from the parsed file."""
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+        return [], ["This is not a %s file" % SCHEMA]
+    if data.get("stage") != stage:
+        return [], ["The file is for %s, not %s" % (data.get("stage"), stage)]
+    packs = data.get("packs") if stage == "all" else [data]
+    if not isinstance(packs, list) or not packs:
+        return [], ["The file has no stages"]
+    errors, seen, names = [], set(), set()
+    for p in packs:
+        if not isinstance(p, dict) or p.get("schema") != SCHEMA or p.get("stage") not in STAGES:
+            return [], ["A part of the file has no known stage"]
+        s = p["stage"]
+        if s in names:
+            errors.append("%s appears twice" % s)
+        names.add(s)
+        if p.get("units") != "ft":
+            errors.append("%s: units must be ft" % s)
+        if not all(isinstance(p.get(k), TEXT) and p.get(k) for k in ("base", "next")):
+            errors.append("%s: has no version" % s)
+        if not isinstance(p.get("set"), list) or not isinstance(p.get("remove"), list):
+            errors.append("%s: lacks set or remove" % s)
+            continue
+        for op in p["set"]:
+            fault = check_op(op, s)
+            if fault:
+                errors.append(fault)
+            elif op["id"] in seen:
+                errors.append("%s: repeated id" % op["id"])
+            else:
+                seen.add(op["id"])
+        for x in p["remove"]:
+            if not isinstance(x, TEXT) or not x.startswith(s + "."):
+                errors.append("%s: cannot remove %s" % (s, x))
+            elif x in seen:
+                errors.append("%s: both set and removed" % x)
+    return packs, errors
+
+
+def plan(packs, state):
+    """Compares the file with the model.
+
+    state = {"versions": {stage: version}, "items": {id: {"op": {...}, "parts": n}}}
+    Returns {"status": "apply" | "same" | "refused", "errors", "notes", "create", "update", "remove", "gone", "versions"}.
+    create and update are operations in the order to apply; remove is a list of ids.
+    """
+    items, versions, errors, notes, fresh = state["items"], state["versions"], [], [], []
+    out = {"status": "apply", "errors": errors, "notes": notes, "create": [], "update": [], "remove": [], "gone": 0, "same": 0, "versions": {}}
+    for p in packs:
+        s, have = p["stage"], versions.get(p["stage"], NEVER_SENT)
+        if have == p["next"]:
+            out["same"] += 1
+            lost = [o["id"] for o in p["set"] if items.get(o["id"], {"parts": 0})["parts"] < parts_of(o)]
+            if lost:
+                notes.append("%d elements of %s were deleted by hand in Revit" % (len(lost), s))
+        elif have != p["base"]:
+            errors.append("%s: the file follows version %s, the model has %s" % (
+                s, p["base"], have if s in versions else "none"))
+        else:
+            fresh.append(p)
+    if errors:
+        out["status"] = "refused"
+        return out
+    if not fresh:
+        out["status"] = "same"
+        return out
+    after = dict((k, x["op"]) for k, x in items.items())
+    for p in fresh:
+        out["versions"][p["stage"]] = p["next"]
+        for x in p["remove"]:
+            if x in items:
+                out["remove"].append(x)
+                del after[x]
+            else:
+                out["gone"] += 1
+        for o in p["set"]:
+            after[o["id"]] = o
+            out["update" if o["id"] in items else "create"].append(o)
+    known = set(versions) | set(out["versions"])
+    for o in out["create"] + out["update"]:
+        missing = [n for n in o.get("needs", []) if n not in known]
+        if missing:
+            errors.append("%s: apply %s first" % (o["id"], ", ".join(missing)))
+        if o["op"] == "param" and o["target"] != "project" and o["target"] not in after:
+            errors.append("%s: %s is not in the model" % (o["id"], o["target"]))
+        if o["op"] == "hide" and not any(matches(o["target"], k) for k in after):
+            notes.append("%s hides nothing yet" % o["id"])
+    # Every area, old or new, must keep its levels.
+    for k in sorted(after):
+        o = after[k]
+        if o["op"] == "area":
+            lost = [n for n in range(o["floors"][0], o["floors"][1] + 1) if level_id(n) not in after]
+            if lost:
+                errors.append("%s: floor %d has no level%s" % (
+                    k, lost[0], "" if o["id"].split(".")[0] in out["versions"] else ". Send %s in the same file" % k.split(".")[0]))
+    names = {}
+    for k in sorted(after):
+        if after[k]["op"] == "level":
+            names.setdefault(after[k]["name"], []).append(k)
+    errors.extend("Two levels are called %s" % n for n in sorted(names) if len(names[n]) > 1)
+    touched = set(out["remove"]) | set(o["id"] for o in out["update"])
+    for k in sorted(touched):
+        if items[k]["parts"] > parts_of(items[k]["op"]):
+            errors.append("%s: copied by hand in Revit; delete the copy" % k)
+    order = lambda o: KINDS.index(o["op"])  # sorted() keeps the file order within a kind
+    out["create"].sort(key=order)
+    out["update"].sort(key=order)
+    out["remove"].sort(key=lambda k: -order(items[k]["op"]))
+    if errors:
+        out["status"] = "refused"
+    return out
+
+
+def summary(stage, result, dry_run=False):
+    """One line, at most five errors."""
+    def few(texts):
+        short = [re.sub(r"\s+", " ", t)[:110] for t in texts[:MAX_ERRORS]]
+        return "; ".join(short) + ("; and %d more" % (len(texts) - MAX_ERRORS) if len(texts) > MAX_ERRORS else "")
+    notes = " Note: %s." % few(result["notes"]) if result.get("notes") else ""
+    if result["errors"]:
+        n = len(result["errors"])
+        return "%s: nothing applied, %d error%s. %s" % (stage, n, "" if n == 1 else "s", few(result["errors"]))
+    if result["status"] == "same":
+        return "%s: already applied, nothing changed.%s" % (stage, notes)
+    return "%s: %s%d created, %d updated, %d removed, 0 errors.%s" % (
+        stage, "dry run, would be " if dry_run else "", len(result["create"]), len(result["update"]), len(result["remove"]), notes)
+
+
+def find_file(name, folder=None):
+    """A full path is used as given. A bare name is looked up in the folder (Downloads if not
+    given), taking the newest copy, because browsers save the second one as "massing (1).json"."""
+    if os.path.isabs(name):
+        return name
+    folder = folder or os.path.join(os.path.expanduser("~"), "Downloads")
+    stem, ext = os.path.splitext(name)
+    pattern = re.compile(re.escape(stem) + r"( ?\(\d+\))?" + re.escape(ext) + r"$")
+    found = [p for p in glob.glob(os.path.join(folder, "*" + ext)) if pattern.match(os.path.basename(p))]
+    return max(found, key=os.path.getmtime) if found else os.path.join(folder, name)
+
+
+def as_text(value):
+    if isinstance(value, TEXT):
+        return value
+    return ("%.3f" % value).rstrip("0").rstrip(".")
+
+
+# ---- Revit part: NOT YET RUN INSIDE REVIT ----
+
+STORE = "7f0c2b1e-5a64-4c0b-9d53-2f6b8a1e4c90"  # never change: it identifies our data in every model
+PARAMS = uuid.UUID("0b8f3c52-8f0e-4d0f-9a57-6f6d1c2e7a11")
+
+
+class Model(object):
+    """The open document, seen as elements with an id."""
+
+    def __init__(self, doc, scheme=None):
+        import System
+        from Autodesk.Revit import DB
+        from System.Collections.Generic import List
+        self.DB, self.List, self.System, self.doc, self.scheme = DB, List, System, doc, scheme
+        self.store = self._store()
+        self.found = {}  # id -> [(part, element)]
+        self.state = {"versions": {}, "items": {}}
+        self.areas = []  # (id, Area, expected area), measured before the commit
+        for el in DB.FilteredElementCollector(doc).WherePasses(DB.ExtensibleStorage.ExtensibleStorageFilter(self.store.GUID)):
+            tag = self.tag(el)
+            if tag and tag[0].startswith("version."):
+                self.state["versions"][tag[0][8:]] = tag[1]
+            if tag:
+                self.found.setdefault(tag[0], []).append((tag[2], el))
+        for key, parts in self.found.items():
+            if not key.startswith(("version.", "view.")):
+                self.state["items"][key] = {"op": json.loads(self.tag(parts[0][1])[1]), "parts": len(parts)}
+
+    # Data kept on each element
+    def _store(self):
+        ES, guid, text = self.DB.ExtensibleStorage, self.System.Guid(STORE), self.System.String
+        found = ES.Schema.Lookup(guid)
+        if found:
+            return found
+        b = ES.SchemaBuilder(guid)
+        b.SetSchemaName("AryeLotToRevit")
+        b.SetReadAccessLevel(ES.AccessLevel.Public)
+        b.SetWriteAccessLevel(ES.AccessLevel.Public)
+        for field in ("Id", "Op", "Part"):
+            b.AddSimpleField(field, text)
+        return b.Finish()
+
+    def tag(self, el):
+        e = el.GetEntity(self.store)
+        if e is None or not e.IsValid():
+            return None
+        return tuple(e.Get[self.System.String](f) for f in ("Id", "Op", "Part"))
+
+    def mark(self, el, key, op, part=""):
+        e = self.DB.ExtensibleStorage.Entity(self.store)
+        for f, x in (("Id", key), ("Op", op if isinstance(op, TEXT) else json.dumps(op, sort_keys=True)), ("Part", part)):
+            e.Set[self.System.String](f, x)
+        el.SetEntity(e)
+        if all(x.Id != el.Id for _, x in self.found.get(key, [])):
+            self.found.setdefault(key, []).append((part, el))
+
+    def elements(self, key):
+        return [(p, e) for p, e in self.found.get(key, []) if e.IsValidObject]
+
+    def record(self, key, op):
+        """For what is not an element: versions, parameters and hidden groups."""
+        have = self.elements(key)
+        self.mark(have[0][1] if have else self.DB.ExtensibleStorage.DataStorage.Create(self.doc), key, op)
+
+    def delete(self, elements):
+        ids = self.List[self.DB.ElementId]()
+        for el in elements:
+            if el.IsValidObject:
+                ids.Add(el.Id)
+        if ids.Count:
+            self.doc.Delete(ids)
+
+    # Geometry
+    def lines(self, pts, z, closed=True):
+        DB = self.DB
+        return [DB.Line.CreateBound(DB.XYZ(a[0], a[1], z), DB.XYZ(b[0], b[1], z)) for a, b in edges(pts, closed)]
+
+    # One method per operation
+    def do_level(self, op):
+        DB, have = self.DB, self.elements(op["id"])
+        for other in DB.FilteredElementCollector(self.doc).OfClass(DB.Level):
+            if other.Name == op["name"] and not (have and other.Id == have[0][1].Id):
+                raise ValueError("the model already has a level called %s; rename it" % op["name"])
+        level = have[0][1] if have else DB.Level.Create(self.doc, float(op["z"]))
+        # ProjectElevation counts from the internal origin, whatever the level type displays.
+        gap = op["z"] - level.ProjectElevation
+        if abs(gap) > 1e-6:
+            level.Elevation = level.Elevation + gap
+        if level.Name != op["name"]:
+            level.Name = op["name"]
+        self.mark(level, op["id"], op)
+
+    def do_line(self, op):
+        DB, doc = self.DB, self.doc
+        self.delete(e for _, e in self.elements(op["id"]))
+        plane = DB.SketchPlane.Create(doc, DB.Plane.CreateByNormalAndOrigin(DB.XYZ.BasisZ, DB.XYZ.Zero))
+        group = doc.Settings.Categories.get_Item(DB.BuiltInCategory.OST_Lines)
+        name = "ARYE " + op["style"]
+        style = next((c for c in group.SubCategories if c.Name == name), None) or doc.Settings.Categories.NewSubcategory(group, name)
+        for n, line in enumerate(self.lines(op.get("ring") or op["pts"], 0.0, "ring" in op)):
+            curve = doc.Create.NewModelCurve(line, plane)
+            curve.LineStyle = style.GetGraphicsStyle(DB.GraphicsStyleType.Projection)
+            self.mark(curve, op["id"], op, str(n))
+
+    def do_mass(self, op):
+        DB, have = self.DB, self.elements(op["id"])
+        loop = DB.CurveLoop()
+        for line in self.lines(op["ring"], op["z0"]):
+            loop.Append(line)
+        loops, shape = self.List[DB.CurveLoop](), self.List[DB.GeometryObject]()
+        loops.Add(loop)
+        shape.Add(DB.GeometryCreationUtilities.CreateExtrusionGeometry(loops, DB.XYZ.BasisZ, op["z1"] - op["z0"]))
+        el = have[0][1] if have else DB.DirectShape.CreateElement(self.doc, DB.ElementId(DB.BuiltInCategory.OST_Mass))
+        el.SetShape(shape)
+        el.Name = op["name"]
+        self.mark(el, op["id"], op)
+
+    def area_view(self, floor, level):
+        """The area plan of a floor. Uses the one in the model, or makes it."""
+        DB, doc = self.DB, self.doc
+        schemes = list(DB.FilteredElementCollector(doc).OfClass(DB.AreaScheme))
+        if self.scheme:
+            schemes = [s for s in schemes if s.Name == self.scheme]
+        else:
+            schemes.sort(key=lambda s: bool(s.IsGrossBuildingArea))
+        if not schemes:
+            raise ValueError("the model has no area scheme%s" % (" called " + self.scheme if self.scheme else ""))
+        for view in DB.FilteredElementCollector(doc).OfClass(DB.ViewPlan):
+            if (not view.IsTemplate and view.ViewType == DB.ViewType.AreaPlan and view.GenLevel is not None
+                    and view.GenLevel.Id == level.Id and view.AreaScheme.Id == schemes[0].Id):
+                return view
+        view = DB.ViewPlan.CreateAreaPlan(doc, schemes[0].Id, level.Id)
+        self.mark(view, "view.F%02d" % floor, "view")
+        return view
+
+    def do_area(self, op):
+        DB, doc, have = self.DB, self.doc, self.elements(op["id"])
+        kept = dict((p, e) for p, e in have if ":" not in p)
+        floors = ["F%02d" % n for n in range(op["floors"][0], op["floors"][1] + 1)]
+        self.delete([e for p, e in have if ":" in p] + [e for p, e in kept.items() if p not in floors])
+        x, y = inner_point(op["ring"])
+        for part in floors:
+            floor = int(part[1:])
+            level = self.elements(level_id(floor))[0][1]
+            view, z = self.area_view(floor, level), level.ProjectElevation
+            plane = DB.SketchPlane.Create(doc, level.Id)
+            # Neighbours each own their side of a shared wall, so removing one never opens the other.
+            for n, line in enumerate(self.lines(op["ring"], z)):
+                self.mark(doc.Create.NewAreaBoundaryLine(plane, line, view), op["id"], op, "%s:%d" % (part, n))
+            area = kept.get(part)
+            if area is None:
+                area = doc.Create.NewArea(view, DB.UV(x, y))
+            else:  # the same Area is kept, with its tags and what people typed in it
+                area.Location.Move(DB.XYZ(x, y, z) - area.Location.Point)
+            area.Name = op["name"]
+            area.Number = "%s-%s" % (part[1:], op["name"])
+            self.write(area, "Unit type", op["type"])
+            self.mark(area, op["id"], op, part)
+            self.areas.append((op["id"], area, signed_area(op["ring"])))
+
+    def write(self, el, name, value):
+        DB, p = self.DB, el.LookupParameter(name)
+        if p is None:
+            self.add_parameter(name)
+            p = el.LookupParameter(name)
+        if p is None:
+            raise ValueError("parameter %s exists but not for this kind of element" % name)
+        if p.IsReadOnly:
+            raise ValueError("parameter %s cannot be edited" % name)
+        if p.StorageType == DB.StorageType.String:
+            p.Set(as_text(value))
+        elif p.StorageType == DB.StorageType.Double and number(value):
+            p.Set(float(value))  # feet and square feet are Revit's own units
+        elif p.StorageType == DB.StorageType.Integer and number(value) and value == int(value):
+            p.Set(int(value))
+        else:
+            raise ValueError("parameter %s has another type" % name)
+
+    def add_parameter(self, name):
+        DB, doc, app = self.DB, self.doc, self.doc.Application
+        it = doc.ParameterBindings.ForwardIterator()
+        while it.MoveNext():
+            if it.Key.Name == name:
+                return
+        before, path = app.SharedParametersFilename, os.path.join(self.System.IO.Path.GetTempPath(), "arye-%s.txt" % uuid.uuid4())
+        io.open(path, "w").close()
+        try:
+            app.SharedParametersFilename = path
+            options = DB.ExternalDefinitionCreationOptions(name, DB.SpecTypeId.String.Text)
+            options.GUID = self.System.Guid(str(uuid.uuid5(PARAMS, str(name))))  # same id in every project
+            definition = app.OpenSharedParameterFile().Groups.Create("ARYE").Definitions.Create(options)
+            cats, B = app.Create.NewCategorySet(), DB.BuiltInCategory
+            for c in (B.OST_ProjectInformation, B.OST_Mass, B.OST_Areas, B.OST_Levels):
+                cats.Insert(doc.Settings.Categories.get_Item(c))
+            doc.ParameterBindings.Insert(definition, app.Create.NewInstanceBinding(cats), DB.GroupTypeId.IdentityData)
+        finally:
+            app.SharedParametersFilename = before
+            os.remove(path)
+        doc.Regenerate()
+
+    def owners(self, op):
+        return [self.doc.ProjectInformation] if op["target"] == "project" else [e for p, e in self.elements(op["target"]) if ":" not in p]
+
+    def do_param(self, op):
+        for el in self.owners(op):
+            self.write(el, op["name"], op["value"])
+        self.record(op["id"], op)
+
+    def do_hide(self, op):
+        self.record(op["id"], op)  # hidden at the end, in hide_all
+
+    def hide_all(self, shown):
+        """Hides every superseded element in every view; brings back `shown`."""
+        ops = [json.loads(self.tag(self.elements(k)[0][1])[1]) for k in self.found if self.elements(k) and not k.startswith(("version.", "view."))]
+        targets = [o["target"] for o in ops if o["op"] == "hide"]
+        pick = lambda tests: [e for k in self.found for _, e in self.elements(k) if any(matches(t, k) for t in tests)]
+        away = pick(targets)
+        ids = set(e.Id.Value for e in away)
+        back = [e for e in pick(shown) if e.Id.Value not in ids]
+        if not away and not back:
+            return
+        for view in self.DB.FilteredElementCollector(self.doc).OfClass(self.DB.View):
+            if view.IsTemplate or not view.AreGraphicsOverridesAllowed():
+                continue
+            for group, hide in ((away, True), (back, False)):
+                some = self.List[self.DB.ElementId]()
+                for e in group:
+                    if e.CanBeHidden(view) and e.IsHidden(view) != hide:
+                        some.Add(e.Id)
+                if some.Count:
+                    (view.HideElements if hide else view.UnhideElements)(some)
+
+    def remove(self, key):
+        DB, op, have = self.DB, self.state["items"][key]["op"], self.elements(key)
+        if op["op"] == "level":
+            for _, level in have:
+                self.guard(level)
+        if op["op"] == "param":
+            for el in self.owners(op):  # cleared only if nobody typed over it
+                p = el.LookupParameter(op["name"])
+                if p and not p.IsReadOnly and p.StorageType == DB.StorageType.String and p.AsString() == as_text(op["value"]):
+                    p.Set("")
+        self.delete(e for _, e in have)
+
+    def guard(self, level):
+        """Revit deletes what stands on a level together with it. Stop if any of that is not ours."""
+        DB, foreign = self.DB, 0
+        for i in level.GetDependentElements(None):
+            el = self.doc.GetElement(i)
+            if el is None or el.Id == level.Id or self.tag(el):
+                continue
+            drawn = isinstance(el, (DB.View, DB.TextNote, DB.Dimension, DB.CurveElement, DB.FilledRegion))
+            if drawn or (el.LevelId is not None and el.LevelId == level.Id):
+                foreign += 1
+        if foreign:
+            raise ValueError("%s holds %d elements not made by this tool; move them first" % (level.Name, foreign))
+
+    def measure(self):
+        """Compares each new area as Revit measures it with its outline."""
+        self.doc.Regenerate()
+        return ["%s: Revit measures %.0f sf, the outline has %.0f" % (key, el.Area, want)
+                for key, el, want in self.areas if abs(el.Area - want) > max(1.0, want * 0.005)]
+
+
+def _failures(DB, errors):
+    """Keeps Revit from opening dialogs: warnings are accepted, errors cancel the run."""
+    class Quiet(DB.IFailuresPreprocessor):
+        __namespace__ = "ArYe"
+
+        def PreprocessFailures(self, access):
+            stop = False
+            for m in list(access.GetFailureMessages()):
+                if m.GetSeverity() == DB.FailureSeverity.Warning:
+                    access.DeleteWarning(m)
+                else:
+                    stop = True
+                    errors.append("Revit: " + m.GetDescriptionText())
+            return DB.FailureProcessingResult.ProceedWithRollBack if stop else DB.FailureProcessingResult.Continue
+    return Quiet()
+
+
+def _apply(model, result, title):
+    DB, doc, errors = model.DB, model.doc, result["errors"]
+    t = DB.Transaction(doc, title)
+    t.Start()
+    try:
+        options = t.GetFailureHandlingOptions()
+        options.SetFailuresPreprocessor(_failures(DB, errors))
+        options.SetForcedModalHandling(False)
+        t.SetFailureHandlingOptions(options)
+        shown = [model.state["items"][k]["op"]["target"] for k in result["remove"] if model.state["items"][k]["op"]["op"] == "hide"]
+        shown += [model.state["items"][o["id"]]["op"]["target"] for o in result["update"] if o["op"] == "hide"]
+        steps = [(k, lambda k=k: model.remove(k)) for k in result["remove"]]
+        for o in sorted(result["update"] + result["create"], key=lambda o: KINDS.index(o["op"])):
+            steps.append((o["id"], lambda o=o: getattr(model, "do_" + o["op"])(o)))
+        for key, step in steps:  # goes on after an error, to report them together
+            try:
+                step()
+            except Exception as e:
+                errors.append("%s: %s" % (key, e))
+        if not errors:
+            errors.extend(model.measure())
+        if not errors:
+            model.hide_all(shown)
+            for stage, version in result["versions"].items():
+                model.record("version." + stage, version)
+            if t.Commit() != DB.TransactionStatus.Committed and not errors:
+                errors.append("Revit did not accept the changes")
+    except Exception as e:
+        errors.append(str(e))
+    finally:
+        if t.HasStarted() and not t.HasEnded():
+            t.RollBack()
+
+
+def apply_stage(file, stage, dry_run=False, folder=None, scheme=None, doc=None):
+    """Applies the file and returns one line. dry_run only compares; it writes nothing."""
+    result = {"status": "refused", "errors": [], "notes": []}
+    try:
+        with io.open(find_file(file, folder), encoding="utf-8") as f:
+            packs, result["errors"] = read(json.load(f), stage)
+        if not result["errors"]:
+            if doc is None:
+                from pyrevit import revit
+                doc = revit.doc
+            model = Model(doc, scheme)
+            result = plan(packs, model.state)
+            if result["status"] == "apply" and not dry_run:
+                _apply(model, result, "Lot to Revit: " + stage)
+    except Exception as e:
+        result["errors"] = result["errors"] or ["%s: %s" % (type(e).__name__, e)]
+    return summary(stage, result, dry_run)
