@@ -171,7 +171,7 @@ ArYe.stage("zoning", {
     const T = ZR.tower(Z.district, Z.close > 0), tower = T.can && i.tower === "yes", max = tower ? Math.max(o.max_height, i.tower_height) : o.max_height;
     s.tower = { ...T, on: tower, was: o.max_height, most: i.tower_height }; if (tower) s.floor_plate.upper = Math.min(s.floor_plate.upper, r3(v.lot_area * 0.65));
     s.sides = sidesOf(v.boundary, s);
-    if (v.boundary.ring.length > 4) s.ring = v.boundary.ring; // the real outline, so Massing checks every floor against it
+    { const R = v.boundary.ring, X = R.map(p => p[0]), Y = R.map(p => p[1]), full = (Math.max(...X) - Math.min(...X)) * (Math.max(...Y) - Math.min(...Y)), own = Math.abs(R.reduce((t, p, k) => { const q = R[(k + 1) % R.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2); if (own < full * 0.9995) s.ring = R; } // any lot that is not a rectangle: Massing checks every floor against the real outline
     return {
       far: o.far, max_height: max, setbacks: s, program: i.program, max_units: Z.density, low, high, zfa, rows: Z.rows, district: Z.district, cover: Z.cover, parts: Z.parts, core: ArYe.site.core(v.boundary), fronts: ArYe.site.fronts(v.boundary),
       checks: [

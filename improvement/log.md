@@ -30,3 +30,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L22 | One building, one drawing. A second view with other controls confuses, and a viewer that scrolls away is not permanent. Each stage fits one screen. | User correction, 2026-12-22 | code | 1 | testing |
 | L23 | Sheets go to Revit alone, as a short text with only the changes. Code does the work and the skill only runs it. | User request, 2026-12-22 | code | 1 | testing |
 | L24 | A tool moved to a new place is tested there with a difficult case before it is delivered. Follow the lot is now tested with a slanted lot in three stages. | Delivered untested, 2026-12-22 | code | 1 | testing |
+| L25 | A lot with four sides is not always a rectangle. Compare its area with its box, never count its sides. Massing gave a false failure on slanted lots. | Improvement round, 2026-12-22 | code | 1 | testing |
