@@ -172,7 +172,7 @@ class Items(list):
 
 class Vec(object):
     def __init__(self, x=0.0, y=0.0, z=0.0):
-        self.x, self.y, self.z = x, y, z
+        self.x, self.y, self.z = self.X, self.Y, self.Z = x, y, z
 
     def __sub__(self, o):
         return Vec(self.x - o.x, self.y - o.y, self.z - o.z)
@@ -309,6 +309,43 @@ class DataStorage(Element):
     pass
 
 
+class Kind(Element):
+    """A wall type or a floor type."""
+    Kind, IsFoundationSlab = "Basic", False
+
+    def Duplicate(self, name):
+        e = type(self)(self.doc)
+        e.Name = name
+        return e
+
+    def SetCompoundStructure(self, s):
+        self.width = s
+
+
+class WallType(Kind):
+    pass
+
+
+class FloorType(Kind):
+    pass
+
+
+class Wall(Element):
+    def get_Parameter(self, _):
+        return Bag(Set=lambda v: setattr(self, "top", v))
+
+    def ChangeTypeId(self, k):
+        self.kind = k
+
+
+class Floor(Element):
+    pass
+
+
+class Room(Element):
+    Area = 100.0
+
+
 class AreaScheme(Element):
     IsGrossBuildingArea = False
 
@@ -326,6 +363,8 @@ class Doc(object):
         self.view = View(self)
         for f in ("FloorPlan", "ThreeDimensional", "Drafting"):
             ViewFamilyType(self).ViewFamily = f
+        WallType(self).Name = "Generic"
+        FloorType(self).Name = "Generic"
         scheme = AreaScheme(self)
         scheme.Name = "Rentable"
         self.ParameterBindings = Bag(ForwardIterator=lambda: Bag(MoveNext=lambda: False), Insert=lambda d, *_: self.bound.__setitem__(d, 1))
@@ -352,7 +391,12 @@ class Doc(object):
             e.LevelId, e.at = view.GenLevel.Id, uv
             e.Location = Bag(Point=Vec(), Move=lambda v: None)
             return e
-        self.Create = Bag(NewModelCurve=curve, NewAreaBoundaryLine=boundary, NewArea=new_area)
+        def new_room(level, uv):
+            e = Room(self)
+            e.LevelId, e.at = level.Id, uv
+            e.Location = Bag(Point=Vec(uv[0], uv[1]), Move=lambda v: None)
+            return e
+        self.Create = Bag(NewModelCurve=curve, NewAreaBoundaryLine=boundary, NewArea=new_area, NewRoom=new_room)
 
     def GetElement(self, i):
         return next((e for e in self.all if e.Id == i), None)
@@ -428,6 +472,16 @@ def fake_api():
         e.LevelId, e.view, e.sheet = sheet, view, sheet  # goes away with its sheet
         return e
 
+    def new_wall(doc, line, kind, level, height, *_):
+        e = Wall(doc)
+        e.LevelId, e.kind, e.height, e.line = level, kind, height, line
+        return e
+
+    def new_floor(doc, loops, kind, level):
+        e = Floor(doc)
+        e.LevelId, e.loops = level, len(loops)
+        return e
+    Wall.Create, Floor.Create = staticmethod(new_wall), staticmethod(new_floor)
     ViewSheet.Create, ViewDrafting.Create, View3D.CreateIsometric = staticmethod(lambda d, b: ViewSheet(d)), staticmethod(lambda d, k: ViewDrafting(d)), staticmethod(lambda d, k: View3D(d))
     ViewPlan.Create, Viewport.Create, Id.InvalidElementId = staticmethod(on_level), staticmethod(viewport), Id(-1)
     Level.Create, ViewPlan.CreateAreaPlan = staticmethod(new_level), staticmethod(area_plan)
@@ -450,6 +504,7 @@ def fake_api():
     DB = types.ModuleType("DB")
     DB.ExtensibleStorage = Bag(Schema=Bag(Lookup=made.get), SchemaBuilder=Builder, AccessLevel=Names(), Entity=Entity, DataStorage=DataStorage, ExtensibleStorageFilter=lambda g: g)
     DB.__dict__.update(FilteredElementCollector=Collector, Transaction=Transaction, ElementId=Id, Level=Level, View=View, ViewPlan=ViewPlan, ViewSheet=ViewSheet, ViewDrafting=ViewDrafting, View3D=View3D, Viewport=Viewport, ViewFamilyType=ViewFamilyType, ViewFamily=Names(), AreaScheme=AreaScheme,
+                       Wall=Wall, WallType=WallType, WallKind=Names(), Floor=Floor, FloorType=FloorType, Element=Bag(Name=Bag(__get__=lambda e: e.Name)), CompoundStructure=Bag(CreateSingleLayerCompoundStructure=lambda f, w, m: w), MaterialFunctionAssignment=Names(), BuiltInParameter=Names(), FailureResolutionType=Names(),
                        DirectShape=DirectShape, CurveElement=CurveElement, TextNote=Bag, Dimension=Bag, FilledRegion=Bag, XYZ=Vec, UV=lambda x, y: (x, y), CurveLoop=lambda: Bag(Append=lambda x: 0), GeometryObject=object,
                        Line=Bag(CreateBound=lambda a, b: (a, b)), Plane=Bag(CreateByNormalAndOrigin=lambda *a: 0), SketchPlane=Bag(Create=lambda *a: 0),
                        GeometryCreationUtilities=Bag(CreateExtrusionGeometry=lambda loops, d, h: h), IFailuresPreprocessor=object, FailureSeverity=Names(), FailureProcessingResult=Names(),
@@ -549,6 +604,45 @@ class Imitation(unittest.TestCase):
         self.assertIn("1 removed, 0 errors", A.apply_sheets("ARYE SHEETS 1\nconcept 48x36 v1 v2\n- T-001", doc=self.doc))
         self.assertIn(theirs, self.doc.all)
         self.assertFalse(theirs.entity.IsValid())
+
+    def test_the_report_measures_the_model(self):
+        self.assertEqual(A.report(self.doc), "ARYE REPORT 1\nversions none")
+        self.start()
+        n = len(self.doc.all)
+        text = A.report(self.doc)
+        self.assertIn("levels 3 of 3", text)
+        self.assertNotIn("check", text)
+        self.assertEqual(len(self.doc.all), n)
+        self.doc.ours(Level)[0].Elevation += 1.0
+        self.assertIn("levels 2 of 3", A.report(self.doc))
+        self.assertIn("check massing.", A.report(self.doc))
+
+    def test_walls_slabs_and_rooms(self):
+        def full(lines, next, base=A.NEVER_SENT, width=1.0, floors=(1, 2)):
+            f = list(floors)
+            return pack("pyrevit", [{"op": "wall", "id": "pyrevit.wall.unit-01", "floors": f, "kind": "unit", "width": width, "lines": lines},
+                                    {"op": "slab", "id": "pyrevit.slab.01", "floors": f, "ring": BOX, "holes": [[[2, 2], [4, 2], [4, 4]]]},
+                                    {"op": "slab", "id": "pyrevit.slab.roof", "floors": [f[1] + 1] * 2, "ring": BOX, "holes": []},
+                                    {"op": "room", "id": "pyrevit.room.01", "floors": f, "points": [[5, 5, "1BR", "N01"], [9, 9, "Stair", ""]]}], base, next)
+        self.assertIn("floor 1 has no level", self.send(full([[0, 0, 10, 0]], "v1")))
+        self.start()
+        self.assertIn("4 created, 0 updated, 0 removed, 0 errors", self.send(full([[0, 0, 10, 0], [5, 0, 5, 9]], "v1")))
+        d = self.doc
+        self.assertEqual([len(d.ours(k)) for k in (Wall, Floor, Room)], [4, 3, 4])
+        self.assertTrue(all(w.height > 5 and w.top for w in d.ours(Wall)))
+        self.assertEqual(len([e for e in d.all if isinstance(e, WallType)]), 2)
+        text = A.report(d)
+        for line in ("walls 4 of 4", "slabs 3 of 3", "rooms 4 of 4"):
+            self.assertIn(line, text)
+        same = {w.Id.Value for w in d.ours(Wall) if w.entity.data["Part"].endswith("0.00,0.00,10.00,0.00")}
+        rooms = {r.Id.Value for r in d.ours(Room)}
+        self.assertIn("4 updated", self.send(full([[0, 0, 10, 0], [6, 0, 6, 9]], "v2", "v1")))
+        now = {w.Id.Value for w in d.ours(Wall)}
+        self.assertTrue(same < now, "a wall that did not move is kept")
+        self.assertEqual((len(now), {r.Id.Value for r in d.ours(Room)}), (4, rooms))
+        d.all.remove(d.ours(Wall)[0])
+        self.assertIn("walls 3 of 4", A.report(d))
+        self.assertIn("faulty line", self.send(full([[0, 0, 0, 0]], "v3", "v2")))
 
     def test_a_broken_text_changes_nothing(self):
         for text in ("hello", "ARYE SHEETS 2\nconcept 48x36 a b", "ARYE SHEETS 1\nconcept 48x36 a", "ARYE SHEETS 1\nconcept 48x36 a b\n+ A-1 | X",

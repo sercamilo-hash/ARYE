@@ -43,6 +43,7 @@ def run(doc, folder, expected, scheme=None):
     check("3. same file again", send("first.json"), e["again"])
     check("4. changed project", send("second.json"), e["second"])
     compare(e["after_second"])
+    lines.append(A.report(doc, scheme))
     return passed[0], lines
 
 

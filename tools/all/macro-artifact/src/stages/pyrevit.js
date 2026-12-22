@@ -19,7 +19,9 @@ const quantity = (n, one, many) => `${U.n(n)} ${n === 1 ? one : many || one + 's
 
 ArYe.stage('pyrevit', {
   intro: 'See the whole model and confirm that the pieces fit together. Then choose what to send in Changes for Revit.',
-  inputs: {},
+  inputs: {
+    build: { label: 'What Revit builds', type: 'select', options: [['full', 'Walls, slabs and rooms too'], ['study', 'Volumes and areas only']], value: 'full' }
+  },
   compute(v) {
     const checks = [], add = (rule, measured, limit, ok, source) => checks.push({ rule, measured, limit, ok, source: source || 'Measured on the values received' });
     const z = v.levels.map(l => l.elevation), floors = Math.max(0, v.levels.length - 1), has = (what, n) => { if (!n) add(what, 'Nothing received', 'At least 1', false) ; return n > 0 };
@@ -51,7 +53,7 @@ ArYe.stage('pyrevit', {
   },
   revit(v, i, out) {
     const c = out.model.counts, p = (id, name, value) => ({ op: 'param', id: 'pyrevit.' + id, target: 'project', name, value, needs: ['massing', 'blocking'] });
-    return [p('schema', 'Instruction format', out.model.schema), p('floors', 'Floors', c.floors), p('units', 'Dwelling units', c.units)];
+    return [p('schema', 'Instruction format', out.model.schema), p('floors', 'Floors', c.floors), p('units', 'Dwelling units', c.units), ...(i.build === 'study' ? [] : Walls.ops(v))];
   },
   render(el, ctx) {
     const { v, out } = ctx, c = out.model.counts, open = ctx.pending.filter(n => n !== PROCESS.stages.find(t => t.id === 'pyrevit').name).length;

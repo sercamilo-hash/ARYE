@@ -6,6 +6,7 @@ import os
 from pyrevit import forms, revit
 
 import apply_stage as A
+import lot_to_revit_ui as ui
 
 
 def main():
@@ -17,9 +18,10 @@ def main():
         return
     trial = A.apply_stage(path, "all", dry_run=True, doc=doc)
     if "dry run" not in trial:  # an error, or nothing to do
-        return forms.alert(trial, title="Nothing was changed")
+        return ui.give(ui.result(doc, trial), "Nothing was changed")
     if forms.alert("Model: %s\n\n%s\n\nApply it? One Undo reverts everything." % (doc.Title, trial), title="Trial run", yes=True, no=True):
-        forms.alert(A.apply_stage(path, "all", doc=doc), title="Lot to Revit")
+        line = A.apply_stage(path, "all", doc=doc)
+        ui.give(ui.result(doc, line), "Lot to Revit")
 
 
 main()

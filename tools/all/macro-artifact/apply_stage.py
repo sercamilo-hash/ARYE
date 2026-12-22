@@ -5,6 +5,7 @@
     apply_stage(file="changes.json", stage="all")                every approved change
     apply_stage(file="massing.json", stage="massing", dry_run=True)
     apply_sheets(text)                                           only sheets, from the short text of the page
+    report()                                                     what the model has, measured, to compare in the page
 
 Returns ONE short line, so the reply through an MCP costs few tokens.
 
@@ -29,6 +30,9 @@ What each operation becomes
 - level: Level. line: model lines. mass: DirectShape in the Mass category (turn on Show Mass).
 - area: area boundary lines plus an Area on each floor, in the first area scheme that is not
   gross building, or in the one named in `scheme`.
+- wall: Walls from level to level on their centre line, in one type per width ("ARYE 1.00 ft exterior").
+  A wall whose line did not change is kept, with its doors and the type a person gave it.
+- slab: a Floor per level, open at stairs and elevators. room: a Room with its name.
 - sheet: ViewSheet with the title block whose name holds the size ("11x17"), and one view on it:
   floor and site plans, a 3D view, or an empty drafting view for tables, maps and text.
   Sections and elevations get an empty drafting view: a person places the cut.
@@ -47,9 +51,11 @@ import uuid
 SCHEMA = "arye-revit/1"
 STAGE = re.compile(r"[a-z][a-z0-9_-]*$")  # any stage: projects add their own
 # Order inside Revit: areas need levels, hiding comes last.
-KINDS = ["level", "line", "mass", "area", "sheet", "param", "hide"]
+KINDS = ["level", "line", "mass", "area", "slab", "wall", "room", "sheet", "param", "hide"]
+ON_FLOORS = ["area", "slab", "wall", "room"]
 FIELDS = {"level": ["name", "z"], "line": ["style"], "mass": ["name", "ring", "z0", "z1"],
           "area": ["floors", "ring", "name", "type"], "param": ["target", "name", "value"], "hide": ["target"],
+          "slab": ["floors", "ring", "holes"], "wall": ["floors", "kind", "width", "lines"], "room": ["floors", "points"],
           "sheet": ["number", "name", "size", "view"]}
 VIEWS = ["plan", "site", "section", "elevation", "3d", "table", "map", "text"]
 STYLES = ["property", "setback", "corridor"]
@@ -108,6 +114,8 @@ def parts_of(op):
         return len(edges(op.get("ring") or op["pts"], "ring" in op))
     if op["op"] == "area":
         return (op["floors"][1] - op["floors"][0] + 1) * (1 + len(op["ring"]))
+    if op["op"] in ON_FLOORS:
+        return (op["floors"][1] - op["floors"][0] + 1) * len(op.get("lines") or op.get("points") or [0])
     return 1
 
 
@@ -148,7 +156,7 @@ def check_op(op, stage):
     lost = [f for f in FIELDS[kind] if op.get(f) is None]
     if lost:
         return "%s: lacks %s" % (name, ", ".join(lost))
-    bad = [f for f in ("name", "type", "target", "style", "number", "size", "view", "level") if f in op and (not isinstance(op[f], TEXT) or not op[f])]
+    bad = [f for f in ("name", "type", "target", "style", "number", "size", "view", "level", "kind") if f in op and (not isinstance(op[f], TEXT) or not op[f])]
     if bad:
         return "%s: %s is not text" % (name, bad[0])
     if not isinstance(op.get("needs", []), list) or any(not is_stage(n) for n in op.get("needs", [])):
@@ -163,7 +171,7 @@ def check_op(op, stage):
         fault = check_points(op["ring"], 3) if "ring" in op else check_points(op["pts"], 2)
         if fault:
             return "%s: %s" % (name, fault)
-    if kind in ("mass", "area"):
+    if kind in ("mass", "area", "slab"):
         fault = check_points(op["ring"], 3)
         if fault:
             return "%s: %s" % (name, fault)
@@ -174,7 +182,17 @@ def check_op(op, stage):
             return "%s: outline is empty or clockwise" % name
     if kind == "mass" and not (number(op["z0"]) and number(op["z1"]) and op["z1"] - op["z0"] > 0.01):
         return "%s: top is not above bottom" % name
-    if kind == "area":
+    if kind == "slab" and (not isinstance(op["holes"], list) or any(check_points(h, 3) for h in op["holes"])):
+        return "%s: has a faulty opening" % name
+    if kind == "wall":
+        if not number(op["width"]) or not 0.1 < op["width"] < 5:
+            return "%s: width is not a wall width" % name
+        if not isinstance(op["lines"], list) or not op["lines"] or any(not isinstance(x, list) or len(x) != 4 or not all(number(n) for n in x) or abs(x[0] - x[2]) + abs(x[1] - x[3]) < 0.1 for x in op["lines"]):
+            return "%s: has a faulty line" % name
+    if kind == "room" and (not isinstance(op["points"], list) or not op["points"] or any(
+            not isinstance(x, list) or len(x) != 4 or not number(x[0]) or not number(x[1]) or not isinstance(x[2], TEXT) or not isinstance(x[3], TEXT) for x in op["points"])):
+        return "%s: has a faulty point" % name
+    if kind in ON_FLOORS:
         f = op["floors"]
         if not (isinstance(f, list) and len(f) == 2 and all(isinstance(n, int) for n in f) and 1 <= f[0] <= f[1]):
             return "%s: floors must be [first, last]" % name
@@ -278,8 +296,9 @@ def plan(packs, state):
     # Every area, old or new, must keep its levels.
     for k in sorted(after):
         o = after[k]
-        if o["op"] == "area":
-            lost = [n for n in range(o["floors"][0], o["floors"][1] + 1) if level_id(n) not in after]
+        if o["op"] in ON_FLOORS:  # a slab may lie on the roof, one above the last floor
+            lost = [n for n in range(o["floors"][0], o["floors"][1] + 1) if level_id(n) not in after
+                    and not (o["op"] == "slab" and "massing.ROOF" in after and (n == 1 or level_id(n - 1) in after))]
             if lost:
                 errors.append("%s: floor %d has no level%s" % (
                     k, lost[0], "" if o["id"].split(".")[0] in out["versions"] else ". Send %s in the same file" % k.split(".")[0]))
@@ -295,7 +314,7 @@ def plan(packs, state):
     errors.extend("Two sheets are numbered %s" % n for n in sorted(numbers) if len(numbers[n]) > 1)
     touched = set(out["remove"]) | set(o["id"] for o in out["update"])
     for k in sorted(touched):
-        if items[k]["parts"] > parts_of(items[k]["op"]):
+        if items[k]["op"]["op"] not in ("wall", "slab", "room") and items[k]["parts"] > parts_of(items[k]["op"]):
             errors.append("%s: copied by hand in Revit; delete the copy" % k)
     order = lambda o: KINDS.index(o["op"])  # sorted() keeps the file order within a kind
     out["create"].sort(key=order)
@@ -541,6 +560,98 @@ class Model(object):
             self.mark(area, op["id"], op, part)
             self.areas.append((op["id"], area, signed_area(op["ring"])))
 
+    def on_floor(self, n):
+        """The level of a floor; above the last one, the roof."""
+        return (self.elements(level_id(n)) or self.elements("massing.ROOF"))[0][1]
+
+    def sort_parts(self, op, wanted):
+        """Elements that stay, by part. The others are deleted, and copies a person made are let go."""
+        kept, away = {}, []
+        for p, e in self.elements(op["id"]):
+            if p not in wanted:
+                away.append(e)
+            elif p in kept:
+                e.DeleteEntity(self.store)
+            else:
+                kept[p] = e
+        self.delete(away)
+        self.found[op["id"]] = list(kept.items())
+        return kept
+
+    def wall_type(self, kind, width):
+        DB, name = self.DB, "ARYE %.2f ft %s" % (width, kind)
+        basic = [t for t in DB.FilteredElementCollector(self.doc).OfClass(DB.WallType) if t.Kind == DB.WallKind.Basic]
+        for t in basic:
+            if DB.Element.Name.__get__(t) == name:
+                return t.Id
+        if not basic:
+            raise ValueError("the model has no basic wall type")
+        new = basic[0].Duplicate(name)
+        new.SetCompoundStructure(DB.CompoundStructure.CreateSingleLayerCompoundStructure(DB.MaterialFunctionAssignment.Structure, float(width), DB.ElementId.InvalidElementId))
+        return new.Id
+
+    def do_wall(self, op):
+        DB, doc, want, old = self.DB, self.doc, {}, {}
+        for n in range(op["floors"][0], op["floors"][1] + 1):
+            for x in op["lines"]:
+                want["F%02d:%s" % (n, ",".join("%.2f" % c for c in x))] = (n, x)
+        have = self.elements(op["id"])
+        if have:
+            old = json.loads(self.tag(have[0][1])[1])
+        kept, kind = self.sort_parts(op, want), self.wall_type(op["kind"], op["width"])
+        for part in sorted(want):
+            n, x = want[part]
+            low, high = self.on_floor(n), self.on_floor(n + 1)
+            wall = kept.get(part)
+            if wall is None:
+                z = low.ProjectElevation
+                line = DB.Line.CreateBound(DB.XYZ(x[0], x[1], z), DB.XYZ(x[2], x[3], z))
+                wall = DB.Wall.Create(doc, line, kind, low.Id, float(high.ProjectElevation - z), 0.0, False, False)
+            elif old.get("width") != op["width"]:
+                wall.ChangeTypeId(kind)
+            wall.get_Parameter(DB.BuiltInParameter.WALL_HEIGHT_TYPE).Set(high.Id)  # follows the levels when they move
+            self.mark(wall, op["id"], op, part)
+
+    def do_slab(self, op):
+        DB, doc, have = self.DB, self.doc, self.elements(op["id"])
+        old = json.loads(self.tag(have[0][1])[1]) if have else {}
+        same = old.get("ring") == op["ring"] and old.get("holes") == op["holes"]
+        parts = dict(("F%02d" % n, n) for n in range(op["floors"][0], op["floors"][1] + 1))
+        kept = self.sort_parts(op, parts if same else {})
+        for part in sorted(parts):
+            level, slab = self.on_floor(parts[part]), kept.get(part)
+            if slab is None or slab.LevelId != level.Id:
+                self.delete([slab] if slab else [])
+                loops = self.List[DB.CurveLoop]()
+                for pts in [op["ring"]] + op["holes"]:
+                    loop = DB.CurveLoop()
+                    for line in self.lines(pts, level.ProjectElevation):
+                        loop.Append(line)
+                    loops.Add(loop)
+                kinds = [t for t in DB.FilteredElementCollector(doc).OfClass(DB.FloorType) if not t.IsFoundationSlab]
+                if not kinds:
+                    raise ValueError("the model has no floor type")
+                slab = DB.Floor.Create(doc, loops, kinds[0].Id, level.Id)
+            self.mark(slab, op["id"], op, part)
+
+    def do_room(self, op):
+        DB, doc, want = self.DB, self.doc, {}
+        for n in range(op["floors"][0], op["floors"][1] + 1):
+            for k, x in enumerate(op["points"]):
+                want["F%02d:%s" % (n, x[3] or "%s %d" % (x[2], k))] = (n, k, x)
+        kept = self.sort_parts(op, want)
+        for part in sorted(want):
+            n, k, x = want[part]
+            level, room = self.on_floor(n), kept.get(part)
+            if room is None or room.Location is None:  # a room without a place was taken out by hand
+                self.delete([room] if room else [])
+                room = doc.Create.NewRoom(level, DB.UV(x[0], x[1]))
+                room.Name = x[2]
+                room.Number = "%02d-%s" % (n, x[3] or "S%02d" % (k + 1))
+            else:
+                room.Location.Move(DB.XYZ(x[0], x[1], room.Location.Point.Z) - room.Location.Point)
+            self.mark(room, op["id"], op, part)
+
     def sheets_of_others(self, ops):
         """Sheets of the model, not made by this tool, that have a number of these operations."""
         numbers = dict((o["number"], o["id"]) for o in ops if o["op"] == "sheet")
@@ -743,14 +854,20 @@ def _failures(DB, errors):
         __namespace__ = "ArYe"
 
         def PreprocessFailures(self, access):
-            stop = False
+            stop, solved = False, False
             for m in list(access.GetFailureMessages()):
                 if m.GetSeverity() == DB.FailureSeverity.Warning:
                     access.DeleteWarning(m)
+                elif m.HasResolutionOfType(DB.FailureResolutionType.DetachElements):  # two walls that cannot join stay apart
+                    m.SetCurrentResolutionType(DB.FailureResolutionType.DetachElements)
+                    access.ResolveFailure(m)
+                    solved = True
                 else:
                     stop = True
                     errors.append("Revit: " + m.GetDescriptionText())
-            return DB.FailureProcessingResult.ProceedWithRollBack if stop else DB.FailureProcessingResult.Continue
+            if stop:
+                return DB.FailureProcessingResult.ProceedWithRollBack
+            return DB.FailureProcessingResult.ProceedWithCommit if solved else DB.FailureProcessingResult.Continue
     return Quiet()
 
 
@@ -814,6 +931,58 @@ def apply_sheets(text, dry_run=False, doc=None):
     except Exception as e:
         result["errors"] = result["errors"] or ["%s: %s" % (type(e).__name__, e)]
     return summary("sheets", result, dry_run)
+
+
+def report(doc=None, scheme=None):
+    """Measures what this tool made in the open model. Changes nothing. The page reads this text and compares it:
+
+    ARYE REPORT 1
+    versions lot:1x2 massing:9ab
+    levels 12 of 12
+    """
+    if doc is None:
+        from pyrevit import revit
+        doc = revit.doc
+    model = Model(doc, scheme)
+    items, versions = model.state["items"], model.state["versions"]
+    if not versions:
+        return "ARYE REPORT 1\nversions none"
+    count, lost, sf, want_sf = {}, [], 0.0, 0.0
+    for key in sorted(items):
+        op, have = items[key]["op"], model.elements(key)
+        kind = op["op"]
+        total, good = 1, len(have)
+        if kind == "level":  # right name and right height
+            good = len([1 for _, e in have if e.Name == op["name"] and abs(e.ProjectElevation - op["z"]) < 0.01])
+        elif kind == "area":
+            total, each = op["floors"][1] - op["floors"][0] + 1, abs(signed_area(op["ring"]))
+            areas = [e.Area for p, e in have if ":" not in p]  # the parts with ":" are its boundary lines
+            good = len([a for a in areas if abs(a - each) <= max(1.0, each * 0.01)])
+            sf, want_sf = sf + sum(areas), want_sf + each * total
+        elif kind in ON_FLOORS:
+            total, good = parts_of(op), len([1 for _, e in have if kind != "room" or e.Area > 0])
+        elif kind not in ("mass", "sheet"):
+            continue
+        n = count.setdefault(kind, [0, 0])
+        n[0], n[1] = n[0] + min(good, total), n[1] + total
+        if good < total:
+            lost.append(key)
+    # A level or a volume deleted by hand leaves no trace on itself, so the page compares the totals with its own.
+    lines = ["ARYE REPORT 1", "versions " + " ".join("%s:%s" % (k, versions[k]) for k in sorted(versions))]
+    for kind, name in (("level", "levels"), ("mass", "volumes"), ("area", "areas"), ("slab", "slabs"), ("wall", "walls"), ("room", "rooms"), ("sheet", "sheets")):
+        if kind in count:
+            lines.append("%s %d of %d" % (name, count[kind][0], count[kind][1]))
+    if want_sf:
+        lines.append("sf %.0f of %.0f" % (sf, want_sf))
+    roof = model.elements("massing.ROOF")
+    if roof:
+        lines.append("roof %.2f" % roof[0][1].ProjectElevation)
+    units = doc.ProjectInformation.LookupParameter("Dwelling units")
+    if units is not None and units.AsString():
+        lines.append("units %s" % units.AsString())
+    if lost:
+        lines.append("check %s%s" % (" ".join(lost[:MAX_ERRORS]), " and %d more" % (len(lost) - MAX_ERRORS) if len(lost) > MAX_ERRORS else ""))
+    return "\n".join(lines)
 
 
 def _run(packs, title, dry_run, scheme, doc, reuse=False):
