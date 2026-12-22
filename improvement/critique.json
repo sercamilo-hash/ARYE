@@ -308,5 +308,115 @@
   "change": "One viewer. Its handles and tools now work in Concept, Blocking and Massing.",
   "state": "done",
   "why": "Checked on desk and phone"
+ },
+ {
+  "id": "C32",
+  "round": 6,
+  "critic": "page",
+  "where": "Changes for Revit",
+  "what": "Feasibility was approved but never reached the Revit file: it returned an area with the name of a reason to wait.",
+  "change": "Another name for the area, and a test on every stage.",
+  "state": "done",
+  "why": "Checked: nine approved, nine sent"
+ },
+ {
+  "id": "C33",
+  "round": 6,
+  "critic": "measure",
+  "where": "Concept, narrow lots",
+  "what": "Every lot opens with the same depth, side space and core. A lot of 75 x 100 gives 19 units; other settings give 51.",
+  "change": "Choose the starting values for each lot by calculation.",
+  "state": "proposed",
+  "why": "Changes the defaults of the office. The 51 leave the stairs too close"
+ },
+ {
+  "id": "C34",
+  "round": 6,
+  "critic": "measure",
+  "where": "Concept, corner lots",
+  "what": "The upper setback on the second street is not modelled, so it fails on all three corner lots tried.",
+  "change": "Cut the upper floors on every street.",
+  "state": "proposed",
+  "why": "Known limit, now measured"
+ },
+ {
+  "id": "C35",
+  "round": 6,
+  "critic": "measure",
+  "where": "Concept, deep lots",
+  "what": "A lot of 120 x 190 uses 53% of the floor area allowed, 59% with the best simple settings tried.",
+  "change": "Propose wings when area is missing.",
+  "state": "proposed",
+  "why": "Needs a new step in the generator"
+ },
+ {
+  "id": "C36",
+  "round": 6,
+  "critic": "building",
+  "where": "Concept, Paths",
+  "what": "The best path adds 4 units but does not say how many units have no workable plan.",
+  "change": "Count them in the ranking and show them on each card.",
+  "state": "proposed",
+  "why": "The limits of the room test come from studies, a person confirms them"
+ },
+ {
+  "id": "C37",
+  "round": 6,
+  "critic": "building",
+  "where": "Unit mix",
+  "what": "The mix applies net over gross to zoning floor area: 123 units, and 131 are drawn.",
+  "change": "Use the gross area.",
+  "state": "proposed",
+  "why": "Checked in the code"
+ },
+ {
+  "id": "C38",
+  "round": 6,
+  "critic": "building",
+  "where": "Concept, Paths and critic notes",
+  "what": "The network ignores the automatic dormer, and two notes describe another building.",
+  "change": "Read the real floors, and tie each note to its design.",
+  "state": "proposed",
+  "why": "Checked in the code"
+ },
+ {
+  "id": "C39",
+  "round": 6,
+  "critic": "building",
+  "where": "Blocking",
+  "what": "Stars mark corner units that have no legal light at the corner.",
+  "change": "Star only units with two legal sides.",
+  "state": "proposed",
+  "why": "ZR 23-372 to verify"
+ },
+ {
+  "id": "C40",
+  "round": 6,
+  "critic": "page",
+  "where": "HPD and MIH rules",
+  "what": "The stage can be approved with no size rule chosen, and the warnings stay after choosing.",
+  "change": "Two buttons in place of Approve anyway, and notes that close when solved.",
+  "state": "proposed",
+  "why": "Seen in the screenshots"
+ },
+ {
+  "id": "C41",
+  "round": 6,
+  "critic": "page",
+  "where": "Concept, phone",
+  "what": "The first edit of an approved stage pushes the drawing down and covers it.",
+  "change": "Message in the bottom bar.",
+  "state": "proposed",
+  "why": "Reported by the critic, not repeated"
+ },
+ {
+  "id": "C42",
+  "round": 6,
+  "critic": "page",
+  "where": "Phone header",
+  "what": "The next stage looks approved in the progress bar.",
+  "change": "Black outline for the next one.",
+  "state": "proposed",
+  "why": "Seen in the screenshots"
  }
 ]
