@@ -268,5 +268,25 @@
   "change": "The office confirms bedroom width, smallest rooms and number of baths by type.",
   "state": "proposed",
   "why": "Decision of a person"
+ },
+ {
+  "id": "C28",
+  "round": 4,
+  "critic": "page",
+  "where": "Concept, viewer",
+  "what": "The viewer only showed the building. Every change needed a slider away from it.",
+  "change": "Handles on walls, dormers, wings and cores in 3D and plan, with the figures following.",
+  "state": "applied",
+  "why": "Asked by the user"
+ },
+ {
+  "id": "C29",
+  "round": 4,
+  "critic": "page",
+  "where": "Every stage, controls",
+  "what": "Buttons, fields and sliders had different sizes, thick boxes and black blocks.",
+  "change": "One control height, a grey switch, fields with their unit and no box, thin sliders. Black is only for the main action.",
+  "state": "applied",
+  "why": "Asked by the user"
  }
 ]
