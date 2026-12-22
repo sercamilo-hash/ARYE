@@ -4,8 +4,8 @@ const T = ["studio", "br1", "br2", "br3"], OFFICE = "Office assumption, to verif
 ArYe.stage("feasibility", {
   intro: "How much can be built, and what stops it from being more. Only the target area, the floors and the unit estimate go to the next stages.",
   inputs: {
-    ground: num("Ground floor height", "ft", 9, 20, 0.5, 13),
-    typical: num("Typical floor height", "ft", 9, 14, 0.25, 10),
+    ground: num("Ground floor height, estimate", "ft", 9, 20, 0.5, 15),
+    typical: num("Typical floor height, estimate", "ft", 9, 14, 0.25, 10),
     plate: num("Share of the permitted floor that is built", "%", 40, 100, 1, 85),
     counted: num("Gross area that counts as ZFA", "%", 80, 100, 1, 95),
     net: num("Gross area inside units", "%", 60, 90, 1, 80)
@@ -48,8 +48,8 @@ ArYe.stage("feasibility", {
     const why = { far: `The FAR is used up on floor ${out.floor_estimate}. ${spare > 0 ? `Height allows ${spare} more floor${spare === 1 ? "" : "s"}, but no area is left.` : "It also reaches the last floor the height allows."}${out.spread ? ` The last ${U.n(out.spread)} sf would not fill another floor, so they are shared among the floors below.` : ""}`,
       height: `The ${out.allowed} floor${out.allowed === 1 ? "" : "s"} under ${v.max_height} ft hold ${pct(out.hold)}% of the FAR. Even with no yards they would hold ${pct(out.open)}%.`,
       yards: `With no yards or setbacks, the same ${out.allowed} floors would hold all the FAR. With them, they hold ${pct(out.hold)}%.` }[g];
-    const big = (a, b) => `<div><div style="font:800 40px/1.05 'Sofia Sans Condensed','Arial Narrow',sans-serif">${a}</div><div>${b}</div></div>`;
-    el.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:18px 44px">${big(U.n(out.target_area) + " sf", "target ZFA")}${big(out.floor_estimate, `floors, of ${out.allowed} the height allows`)}${big(out.unit_estimate, `units, likely ${out.range[0]} to ${out.range[1]}`)}</div>
+    const big = (a, b) => `<span><b>${a}</b>${b}</span>`;
+    el.innerHTML = `<div class="facts">${big(U.n(out.target_area) + " sf", "target ZFA")}${big(out.floor_estimate, `floors, of ${out.allowed} the height allows`)}${big(out.unit_estimate, `units, likely ${out.range[0]} to ${out.range[1]}`)}</div>
       <div style="margin-top:26px;border-left:6px solid var(--ink);padding-left:14px"><h3>${head}</h3><p>${why}</p></div>
       <div style="${ArYe.site.grid};margin-top:26px"><div><h3>ZFA on each floor</h3><div style="margin-top:10px"></div><p class="note">Bar length is floor area, not building width. Solid: used. Dashed: height allows it, FAR does not reach it.</p></div><div><h3>How much each limit allows</h3><div style="margin-top:10px"></div><p class="note">The project takes the smaller of the first two. The third shows what the yards cost.</p></div></div>
       <p class="note">Units: ${U.n(out.inside)} sf inside units, divided by ${U.n(out.average)} sf. That is the average of the four unit types in equal numbers, only to get an estimate. The Unit mix stage decides the real mix.</p>`;

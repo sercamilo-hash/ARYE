@@ -7,18 +7,18 @@ const rectIn = (f, r) => {
   const pts = []; for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) pts.push([f.x + f.w * a / 4, f.y + f.d * b / 4]);
   return pts.every(p => holds(r, p)) && !r.some(p => p[0] > f.x + 0.01 && p[0] < f.x + f.w - 0.01 && p[1] > f.y + 0.01 && p[1] < f.y + f.d - 0.01);
 };
-// Fixed order. "after" is what must already be in Revit.
-const ORDER = [
-  { stage: 'lot', after: [], puts: 'Property lines' },
-  { stage: 'zoning', after: ['lot'], puts: 'Setback lines and zoning values' },
-  { stage: 'rules', after: [], puts: 'Rule values, if any' },
-  { stage: 'feasibility', after: [], puts: 'Target values, if any' },
-  { stage: 'concept', after: ['lot'], puts: 'Cores, corridor and first volume' },
-  { stage: 'mix', after: [], puts: 'Unit mix values, if any' },
-  { stage: 'massing', after: ['concept'], puts: 'Levels and final volume; hides the first volume' },
-  { stage: 'blocking', after: ['massing'], puts: 'One area per unit on each floor' },
-  { stage: 'pyrevit', after: ['massing', 'blocking'], puts: 'Totals for the title sheet' }
-];
+// What each stage puts in Revit and what must be there before. Stages added later get the general text.
+const KNOWN = {
+  lot: { puts: 'Property lines and existing buildings' }, zoning: { after: ['lot'], puts: 'Setback lines and zoning values' }, rules: { puts: 'Rule values' }, feasibility: { puts: 'Target values' },
+  concept: { after: ['lot'], puts: 'Cores, corridor and first volume' }, mix: { puts: 'Target share of each unit type' }, massing: { after: ['concept'], puts: 'Levels and final volume; hides the first volume' },
+  blocking: { after: ['massing'], puts: 'One area per unit on each floor' }, pyrevit: { after: ['massing', 'blocking'], puts: 'Totals for the title sheet' }
+};
+// Page order, except that a stage waits until everything it needs is placed.
+const order = () => {
+  const ids = PROCESS.stages.map(t => t.id), left = ids.map(stage => ({ stage, after: (KNOWN[stage]?.after || []).filter(a => ids.includes(a)), puts: KNOWN[stage]?.puts || 'Its own elements, if any' })), out = [];
+  while (left.length) { const k = left.findIndex(o => o.after.every(a => out.some(q => q.stage === a))); out.push(...left.splice(Math.max(k, 0), 1)) }
+  return out;
+};
 const quantity = (n, one, many) => `${U.n(n)} ${n === 1 ? one : many || one + 's'}`;
 
 ArYe.stage('pyrevit', {
@@ -47,7 +47,7 @@ ArYe.stage('pyrevit', {
       }
     }
     add('Applied inside Revit', 'The reader has not been run in Revit yet', 'Test on a copy of a model', null, 'apply_stage.py');
-    const model = { schema: 'arye-revit/1', order: ORDER.map(({ stage, after }) => ({ stage, after })), counts: { levels: v.levels.length, volumes: v.volume.length, cores: v.cores.length, floors, units: v.units.totals.all, unit_types: v.units.floors.length } };
+    const model = { schema: 'arye-revit/1', order: order().map(({ stage, after }) => ({ stage, after })), counts: { surroundings: (v.surroundings?.buildings || []).length, levels: v.levels.length, volumes: v.volume.length, cores: v.cores.length, floors, units: v.units.totals.all, unit_types: v.units.floors.length } };
     return { model, checks };
   },
   revit(v, i, out) {
@@ -55,17 +55,22 @@ ArYe.stage('pyrevit', {
     return [p('schema', 'Instruction format', out.model.schema), p('floors', 'Floors', c.floors), p('units', 'Dwelling units', c.units)];
   },
   render(el, ctx) {
-    const { v, out } = ctx, c = out.model.counts, name = id => (typeof PROCESS !== 'undefined' && PROCESS.stages.find(t => t.id === id)?.name) || id, waiting = new Set(ctx.pending), open = ORDER.filter(o => waiting.has(name(o.stage))).length;
-    const holdsIt = { lot: quantity(v.boundary.ring.length, 'property line'), concept: quantity(c.cores, 'core'), massing: `${quantity(c.levels, 'level')}, ${quantity(c.volumes, 'volume')}`, blocking: quantity(c.units, 'unit area') };
-    el.innerHTML = `<style>.pr-top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;align-items:center}.pr-top figure{margin:0}.pr-top figcaption{font-size:14px;color:var(--soft);margin-top:8px}.pr-key{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:14px}.pr-key i{display:inline-block;width:14px;height:14px;border:1px solid var(--ink);vertical-align:-2px;margin-right:6px}.pr-n{font-variant-numeric:tabular-nums}.pr-top dl{display:grid;grid-template-columns:auto 1fr;margin:0}.pr-top dt,.pr-top dd{margin:0;padding:7px 0;border-top:1px solid var(--line)}.pr-top dt{font-weight:600;text-align:right;padding-right:16px}
-      .pr-steps{list-style:none;margin:0;padding:0}.pr-steps li{display:grid;grid-template-columns:28px minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) 130px;gap:4px 14px;padding:11px 0;border-top:1px solid var(--line);font-size:15px}.pr-steps b{font-weight:600}.pr-steps small{display:block;font-size:14px;color:var(--soft)}
-      @media(max-width:820px){.pr-top{grid-template-columns:minmax(0,1fr)}.pr-steps li{grid-template-columns:24px minmax(0,1fr)}.pr-steps li>*{grid-column:2}.pr-steps li>:first-child{grid-column:1;grid-row:1}}</style>
-      <div class="pr-top"><figure><div class="ax"></div><div class="pr-key">${Object.keys(U.types).filter(k => v.units.totals[k]).map(k => `<span><i style="background:var(--${k})"></i>${U.types[k]}</span>`).join('')}<span><i style="background:var(--core)"></i>Core</span></div><figcaption>What Revit will hold, seen from the south west. Unit fronts are drawn on the facades; Revit receives them as areas.</figcaption></figure>
-      <dl>${[[c.levels, 'levels, roof included'], [c.volumes, c.volumes === 1 ? 'volume' : 'volumes'], [c.cores, c.cores === 1 ? 'core' : 'cores'], [c.units, 'unit areas'], [c.unit_types, c.unit_types === 1 ? 'typical floor plan' : 'typical floor plans']].map(([n, t]) => `<dt class="pr-n">${U.n(n)}</dt><dd>${t}</dd>`).join('')}</dl></div>
-      <h3 style="margin-top:32px">Order of application</h3><p class="note" style="margin:4px 0 12px">${open ? `${quantity(open, 'earlier stage')} not approved. A stage goes to Revit only after a person approves it.` : 'Every earlier stage is approved.'}</p>
-      <ol class="pr-steps">${ORDER.map((o, k) => { const own = o.stage === 'pyrevit', ok = !waiting.has(name(o.stage)), left = o.after.filter(a => waiting.has(name(a))); return `<li><span class="pr-n">${k + 1}</span><span>${own ? `<b>${name(o.stage)}</b>` : `<button class="link" style="font-size:15px" data-v="${o.stage}">${U.esc(name(o.stage))}</button>`}<small>${o.puts}</small></span><span>${holdsIt[o.stage] || ''}</span><span>${o.after.length ? 'After ' + o.after.map(name).join(' and ') : 'Any time'}</span><span>${own ? 'This stage' : ok ? (left.length ? 'Approved, waits' : 'Approved') : 'Not approved'}</span></li>` }).join('')}</ol>
-      <h3 style="margin-top:28px">Where it lands in Revit</h3><p style="margin-top:4px">The lot's own zero point goes on the model's internal origin: x runs along the street, y towards the rear, and elevation 0 is Floor 01. A person sets the survey point, true north and the real ground elevation once, before the first stage is applied.</p>`;
-    const draw = () => { const a = el.querySelector('.ax'); if (a?.clientWidth && ArYe.axon) a.innerHTML = ArYe.axon(v.volume, { width: a.clientWidth, label: 'The assembled model with unit fronts and cores', levels: v.levels, lot: v.boundary.ring, units: v.units, cores: v.cores }) };
+    const { v, out } = ctx, c = out.model.counts, name = id => PROCESS.stages.find(t => t.id === id)?.name || id, waiting = new Set(ctx.pending), steps = order(), open = steps.filter(o => waiting.has(name(o.stage))).length;
+    const holdsIt = { lot: c.surroundings ? quantity(c.surroundings, 'existing building') : '', concept: quantity(c.cores, 'core'), massing: `${quantity(c.levels, 'level')}, ${quantity(c.volumes, 'volume')}`, blocking: quantity(c.units, 'unit area') };
+    const step = (o, k) => {
+      const own = o.stage === 'pyrevit', ok = !waiting.has(name(o.stage)), left = o.after.filter(a => waiting.has(name(a)));
+      const body = `<span class="dot${own ? ' next' : ok ? ' approved' : ''}">${k + 1}</span><b>${U.esc(name(o.stage))}</b><span>${o.puts}</span>${holdsIt[o.stage] ? `<span>${holdsIt[o.stage]}</span>` : ''}<em>${o.after.length ? 'Goes after ' + o.after.map(name).join(' and ') : 'Waits for nothing'}</em><span><span class="chip${ok && !own ? ' approved' : ''}">${own ? 'This stage' : ok ? 'Approved' : 'Not approved'}</span>${!own && ok && left.length ? ` waits for ${left.map(name).join(' and ')}` : ''}</span>`;
+      return `<li>${own ? `<div class="own">${body}</div>` : `<button data-v="${o.stage}">${body}</button>`}</li>`;
+    };
+    const big = [[c.floors, 'floors'], [c.units, 'unit areas'], [c.unit_types, c.unit_types === 1 ? 'floor plan' : 'different floor plans'], [c.cores, c.cores === 1 ? 'core' : 'cores']]; if (c.surroundings) big.push([c.surroundings, 'existing buildings around']);
+    el.innerHTML = `<style>.pr-fig{margin:0}.pr-fig figcaption{font-size:14px;color:var(--soft);margin-top:10px}
+      .pr-steps{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}.pr-steps button,.pr-steps .own{display:grid;grid-template-columns:26px minmax(0,1fr);gap:3px 10px;align-content:start;width:100%;height:100%;text-align:left;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:12px;font-size:14px;line-height:1.35}.pr-steps button:hover{border-color:var(--blue)}.pr-steps button>*,.pr-steps .own>*{grid-column:2}.pr-steps li .dot{grid-column:1;grid-row:1}.pr-steps b{font-weight:600;font-size:16px;align-self:center}.pr-steps em{font-style:normal;color:var(--soft)}</style>
+      <div class="facts">${big.map(([n, t]) => `<span><b>${U.n(n)}</b>${t}</span>`).join('')}</div>
+      <figure class="pr-fig"><div class="ax"></div><div class="legend">${Object.keys(U.types).filter(k => v.units.totals[k]).map(k => `<span><i style="background:var(--${k})"></i>${U.types[k]}</span>`).join('')}<span><i style="background:var(--core)"></i>Core</span></div><figcaption>The model seen from the south west. Units are painted on the south and west facades; the rear is not visible. Revit receives units as areas.</figcaption></figure>
+      <h3 style="margin-top:32px">Order in Revit</h3><p class="note" style="margin-top:4px">${open ? `${quantity(open, 'earlier stage')} still to approve. Only approved stages go to Revit.` : 'Every earlier stage is approved.'}</p>
+      <ol class="pr-steps">${steps.map(step).join('')}</ol>
+      <h3 style="margin-top:28px">Where it lands in Revit</h3><p style="margin-top:4px">The lot's zero point goes on the model's internal origin: x along the street, y towards the rear, and elevation 0 at Floor 01. A person sets true north, the survey point and the real ground elevation once.</p>`;
+    const draw = () => { const a = el.querySelector('.ax'); if (a?.clientWidth && ArYe.axon) a.innerHTML = ArYe.axon(v.volume, { width: a.clientWidth, label: 'The assembled model with unit fronts, cores and existing buildings', levels: v.levels, lot: v.boundary.ring, units: v.units, cores: v.cores, around: v.surroundings?.buildings }) };
     draw(); let w = el.clientWidth; new ResizeObserver(() => { if (el.isConnected && Math.abs(w - el.clientWidth) > 1) { w = el.clientWidth; draw() } }).observe(el);
   }
 });

@@ -52,7 +52,7 @@ ArYe.stage("zoning", {
   render(el, { v, i, out }) {
     const ft = x => U.n(x, 1) + " ft", sec = i.zr.trim() || "Missing", rows = [["Program", i.program], ["FAR", i.far], ["Permitted ZFA", U.n(out.zfa) + " sf"], ["Maximum height", ft(i.max_height)], ["Maximum base height", ft(i.base_height)], ["Front setback above the base", ft(i.upper)], ["Front yard", ft(i.front)], ["Rear yard", ft(i.rear)], ["Side yard", ft(i.side)]];
     el.innerHTML = `<div style="${ArYe.site.grid}"><div><h3>Permitted envelope, plan</h3><div style="margin-top:10px"></div></div><div><h3>Permitted envelope, section</h3><div style="margin-top:10px"></div></div></div>
-      <p class="note">This is the most the typed values allow, not a building. Light grey: base. Darker grey: above the base.</p>
+      <p class="note">This is the most the typed values allow, not a building. Lighter: base. Darker: above the base.</p>
       <div class="scroll" style="margin-top:22px"><table><thead><tr><th>Value</th><th>From the analysis</th><th>ZR section</th><th>Status</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r[0]}</td><td>${U.esc(r[1])}</td><td >${sec === "Missing" ? "<b>Missing</b>" : U.esc(sec)}</td><td>To verify</td></tr>`).join("")}</tbody></table></div>`;
     const [plan, cut] = [...el.firstElementChild.children].map(x => x.lastElementChild), ring = v.boundary.ring, w = ring[2][0], d = ring[2][1], corner = v.boundary.streets.length > 1, L = out.low, H = i.max_height > i.base_height ? out.high : null;
     const none = "Nothing left to build";
@@ -60,8 +60,8 @@ ArYe.stage("zoning", {
       const S = ArYe.site.sheet(W, { x0: 0, x1: w, y0: 0, y1: d }, { l: 6, r: corner ? 30 : 6, t: 34, b: 34 }, 340, "Plan of the permitted envelope");
       S.rect(0, 0, w, d, { stroke: "var(--ink)", sw: 3 });
       if (L) {
-        S.rect(L[0][0], L[0][1], L[2][0], L[2][1], { fill: "var(--br1)", stroke: "var(--ink)" });
-        if (H) S.rect(H[0][0], H[0][1], H[2][0], H[2][1], { fill: "var(--br2)", stroke: "var(--ink)", dash: 1 });
+        S.rect(L[0][0], L[0][1], L[2][0], L[2][1], { fill: "var(--mass1)", stroke: "var(--ink)" });
+        if (H) S.rect(H[0][0], H[0][1], H[2][0], H[2][1], { fill: "var(--mass2)", stroke: "var(--ink)", dash: 1 });
         const m = H || L, wide = w * S.s > 130, big = (m[2][1] - m[0][1]) * S.s > 44, x = (m[0][0] + m[2][0]) / 2, y = (m[0][1] + m[2][1]) / 2;
         S.text(x, y, H ? `Above ${ft(i.base_height)}` : "Base", { b: 1, dy: big ? -9 : 0 });
         if (big) S.text(x, y, `${U.n(m[1][0] - m[0][0], 1)} x ${ft(m[2][1] - m[1][1])}`, { dy: 9 });
@@ -76,8 +76,8 @@ ArYe.stage("zoning", {
     ArYe.site.fit(cut, W => {
       const top = i.max_height, base = Math.min(i.base_height, top), y0 = L ? L[0][1] : 0, y1 = L ? L[2][1] : 0, up = H ? H[0][1] : 0;
       const S = ArYe.site.sheet(W, { x0: -20, x1: d, y0: 0, y1: top }, { l: 66, r: 58, t: 34, b: 50 }, 340, "Section of the permitted envelope, from the street to the rear");
-      if (L) S.rect(y0, 0, y1, base, { fill: "var(--br1)", stroke: "var(--ink)" });
-      if (H) S.rect(up, base, H[2][1], top, { fill: "var(--br2)", stroke: "var(--ink)" });
+      if (L) S.rect(y0, 0, y1, base, { fill: "var(--mass1)", stroke: "var(--ink)" });
+      if (H) S.rect(up, base, H[2][1], top, { fill: "var(--mass2)", stroke: "var(--ink)" });
       S.line(-20, 0, d, 0, { sw: 3 }).line(d, 0, d, top, { stroke: "var(--soft)", dash: 1, sw: 1 }).line(0, 0, 0, top, { stroke: "var(--soft)", dash: 1, sw: 1 });
       if (L) {
         S.text((y0 + y1) / 2, base / 2, "Base", { b: 1 });

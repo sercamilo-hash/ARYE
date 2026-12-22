@@ -18,14 +18,16 @@ function massing(v, i) {
   const SRC = 'Zoning analysis, to verify', plan = new Map(), checks = [], add = (rule, measured, limit, ok, source) => checks.push({ rule, measured, limit, ok, source });
   // A floor laid out in Blocking wins over the first volume from Concept.
   for (const f of v.first_volume) for (let n = f.from; n <= f.to; n++) plan.set(n, { id: 'open-' + two(f.from), ring: f.ring, laid: false, gross: areaOf(f.ring) });
-  for (const f of v.typical_floors) for (let n = f.from; n <= f.to; n++) plan.set(n, { id: String(f.id), ring: f.ring, laid: true, gross: areaOf(f.ring), said: f.gross });
+  for (const f of v.typical_floors) for (let n = f.from; n <= f.to; n++) plan.set(n, { id: String(f.id), ring: f.ring, laid: true, gross: areaOf(f.ring), said: f.gross, height: f.height });
+  // Concept owns the floor heights; they arrive through Blocking. Here a person can only try others, and a check says so.
+  const own = i.heights === 'own', tall = n => { const h = n === 1 ? i.ground_height : i.typical_height, given = plan.get(n)?.height; return !own && Number.isFinite(given) ? given : h };
   const nums = [...plan.keys()].sort((a, b) => a - b), top = nums.at(-1) || 0, floors = [];
-  let z = 0; for (let n = 1; n <= top; n++) { const h = n === 1 ? i.ground_height : i.typical_height, f = plan.get(n); if (f) floors.push({ n, z0: r3(z), z1: r3(z + h), ...f }); z += h }
+  let z = 0; const base0 = []; for (let n = 1; n <= top; n++) { const h = tall(n), f = plan.get(n); base0.push(r3(z)); if (f) floors.push({ n, z0: r3(z), z1: r3(z + h), ...f }); z += h }
   const gaps = top - floors.length, height = r3(z), base = v.setbacks.base_height;
   const volume = []; for (const f of floors) { const l = volume.at(-1); if (l && l.key === f.id && l.to === f.n - 1 && JSON.stringify(l.ring) === JSON.stringify(f.ring)) { l.to = f.n; l.z1 = f.z1 } else volume.push({ key: f.id, id: volume.some(q => q.key === f.id) ? `${f.id}-from-${two(f.n)}` : f.id, from: f.n, to: f.n, ring: f.ring, z0: f.z0, z1: f.z1 }) }
   volume.forEach(q => delete q.key);
-  const levels = floors.length ? [...Array(top)].map((_, k) => ({ name: 'Floor ' + two(k + 1), elevation: r3(k ? i.ground_height + (k - 1) * i.typical_height : 0) })).concat({ name: 'Roof', elevation: height }) : [];
-  const gross = floors.reduce((a, f) => a + f.gross, 0), zfa = r3(gross * (1 - i.deduction / 100)), dist = fromStreet(v.boundary);
+  const levels = floors.length ? [...Array(top)].map((_, k) => ({ name: 'Floor ' + two(k + 1), elevation: base0[k] })).concat({ name: 'Roof', elevation: height }) : [];
+  const gross = floors.reduce((a, f) => a + f.gross, 0), zfa = r3(gross * i.counted / 100), dist = fromStreet(v.boundary);
   if (!floors.length) add('A building to stack', 'No floors received', 'At least 1 floor', false, 'Concept and Blocking');
   else {
     if (gaps) add('Floors without a gap', gaps + ' missing', 'None', false, 'Measured on the volume');
@@ -45,8 +47,8 @@ function massing(v, i) {
     } else add('Rear yard', 'Needs the lot boundary, which does not reach this stage', U.n(v.setbacks.rear, 2) + ' ft', null, SRC);
     const over = floors.filter((f, k) => k && !within(f.ring, floors[k - 1].ring));
     add('Every floor stands on the floor below', over.length ? 'Floor ' + over.map(f => f.n).join(', ') + ' overhangs' : `${floors.length} floors compared`, 'No overhang', !over.length, 'Measured on the volume');
-    const said = [...new Set(v.typical_floors.map(f => f.height))].filter(h => Number.isFinite(h) && h !== i.typical_height), wrong = floors.filter(f => f.laid && Math.abs(f.gross - f.said) > 1);
-    if (said.length) add('Typical floor height', `${i.typical_height} ft here`, `${said.join(', ')} ft in Blocking`, null, 'This stage decides the height; confirm it with Blocking');
+    const other = v.typical_floors.filter(f => Number.isFinite(f.height) && [f.from, f.to].some(n => Math.abs(f.height - tall(n)) > E)), wrong = floors.filter(f => f.laid && Math.abs(f.gross - f.said) > 1);
+    if (other.length) add('Floor heights match the earlier stages', other.map(f => `floors ${f.from}-${f.to}: ${f.height} ft there`).join('; '), `${i.ground_height} ft ground, ${i.typical_height} ft typical here`, false, 'Concept and Blocking');
     if (wrong.length) add('Floor area matches Blocking', wrong.length + ' floors differ', 'Within 1 sf', false, 'Measured on the outline');
     const open = floors.filter(f => !f.laid); if (open.length) add('Floors without a unit layout', open.map(f => f.n).join(', '), 'Lobby and common floors only', null, 'A person confirms what they hold');
     add('Bulkhead, parapet and mechanical space', '', '', null, 'Not modelled yet');
@@ -54,7 +56,7 @@ function massing(v, i) {
   return { volume, levels, checks, sum: { gross: r3(gross), zfa, height, floors: floors.length } };
 }
 
-// Axonometric seen from the south west. Shared with the last stage. o: {width, label, units, levels, envelope}
+// Axonometric seen from the south west. Shared with the last stage. o: {width, label, units, levels, envelope, around}. Faces are neutral; unit colours only for units.
 const facing = (a, b) => (b[1] - a[1]) - (b[0] - a[0]) < -E;
 function axon(volume, o) {
   if (!volume.length) return '<p>No volume to draw.</p>';
@@ -64,9 +66,16 @@ function axon(volume, o) {
   const b = box(pts), pad = 10, tag = o.levels ? 74 : 0, s = Math.min((o.width - 2 * pad - tag) / (b.x1 - b.x0), 470 / (b.y1 - b.y0)), W = o.width, H = (b.y1 - b.y0) * s + 2 * pad, ox = (W - tag - (b.x1 - b.x0) * s) / 2 - b.x0 * s;
   const T = (x, y, z) => { const p = P(x, y, z); return (p[0] * s + ox).toFixed(1) + ',' + ((p[1] - b.y0) * s + pad).toFixed(1) };
   const poly = (q, fill, more = '') => `<polygon points="${q.map(p => T(...p)).join(' ')}" fill="${fill}" stroke="var(--ink)" stroke-width="1.2" stroke-linejoin="round" ${more}/>`, line = (q, more) => `<polyline points="${q.map(p => T(...p)).join(' ')}" fill="none" ${more}/>`;
-  const soft = 'stroke="var(--soft)" stroke-width="1.3" stroke-dasharray="6 4"'; let g = '';
+  const limit = 'stroke="var(--blue)" stroke-width="1.8" stroke-dasharray="7 4"', main = box(volume.flatMap(q => q.ring)); let g = '';
+  // Neighbours behind are drawn as blocks; those in front only as footprints, so they never cover the building.
+  const middle = r => r.ring.reduce((t, p) => t + p[0] + p[1], 0) / r.ring.length;
+  for (const n of [...(o.around || [])].sort((a, c) => middle(c) - middle(a))) {
+    const k = box(n.ring), h = k.y0 >= main.y1 - 1 || k.x0 >= main.x1 - 1 ? n.height : 0, face = (q, f) => `<polygon points="${q.map(p => T(...p)).join(' ')}" fill="${f}" stroke="var(--line)" stroke-linejoin="round"/>`;
+    if (h) n.ring.map((a, j) => [a, n.ring[(j + 1) % n.ring.length]]).filter(e => facing(...e)).forEach(([a, c]) => g += face([[...a, 0], [...c, 0], [...c, h], [...a, h]], 'var(--fill)'));
+    g += face(n.ring.map(p => [...p, h]), h ? 'var(--bg)' : 'none');
+  }
   if (o.lot) g += `<polygon points="${o.lot.map(p => T(...p, 0)).join(' ')}" fill="var(--fill)" stroke="var(--soft)"/>`;
-  if (env) { const { x0, x1, y0, y1, base, top, upper } = env, u = y0 + upper; g += line([[x1, y0, 0], [x1, y0, base], [x1, u, base], [x1, u, top], [x1, y1, top], [x1, y1, 0]], soft) + line([[x0, y1, 0], [x0, y1, top], [x1, y1, top]], soft) }
+  if (env) { const { x0, x1, y0, y1, base, top, upper } = env, u = y0 + upper; g += line([[x1, y0, 0], [x1, y0, base], [x1, u, base], [x1, u, top], [x1, y1, top], [x1, y1, 0]], limit) + line([[x0, y1, 0], [x0, y1, top], [x1, y1, top]], limit) }
   for (const q of volume) {
     g += `<g data-vol="${U.esc(q.id)}"><title>${U.esc(`Floors ${q.from}-${q.to}, ${U.n(areaOf(q.ring))} sf each`)}</title>`;
     const n = q.to - q.from + 1, zs = [...Array(n + 1)].map((_, k) => o.levels?.[q.from - 1 + k]?.elevation ?? q.z0 + (q.z1 - q.z0) * k / n);
@@ -80,10 +89,10 @@ function axon(volume, o) {
     g += poly(q.ring.map(p => [...p, q.z1]), 'var(--bg)', 'class="edge"') + '</g>';
     for (const c of o.cores || []) if (q === volume.at(-1)) g += poly([[c.x, c.y, q.z1], [c.x + c.w, c.y, q.z1], [c.x + c.w, c.y + c.d, q.z1], [c.x, c.y + c.d, q.z1]], 'var(--core)');
   }
-  if (env) { const { x0, x1, y0, y1, base, top, upper } = env, u = y0 + upper; g += line([[x0, y0, 0], [x1, y0, 0]], soft) + line([[x0, y0, 0], [x0, y0, base], [x0, u, base], [x0, u, top], [x0, y1, top]], soft) + line([[x0, y0, base], [x1, y0, base]], soft) + line([[x0, u, top], [x1, u, top]], soft) }
+  if (env) { const { x0, x1, y0, y1, base, top, upper } = env, u = y0 + upper; g += line([[x0, y0, 0], [x1, y0, 0]], limit) + line([[x0, y0, 0], [x0, y0, base], [x0, u, base], [x0, u, top], [x0, y1, top]], limit) + line([[x0, y0, base], [x1, y0, base]], limit) + line([[x0, u, top], [x1, u, top]], limit) }
   if (o.levels) { // ground, base break and roof only: more tags would collide
     const zs = [...new Set([0, ...volume.map(q => q.z1)])].sort((a, c) => a - c), at = z => T(0, 0, z).split(',')[1] - T(0, 0, 0).split(',')[1], q0 = volume[0], corner = q0.ring.reduce((m, p) => p[0] - p[1] > m[0] - m[1] ? p : m); let last = 1e9;
-    zs.forEach((z, k) => { const q = k ? volume.find(w => w.z1 === z) : q0, c = k ? q.ring.reduce((m, p) => p[0] - p[1] > m[0] - m[1] ? p : m) : corner, [x, y] = T(...c, z).split(',').map(Number); if (last - y < 15) return; last = y; g += `<path d="M${x + 3} ${y}H${W - tag + 10}" stroke="var(--soft)"/><text x="${W - 4}" y="${y + 4.5}" font-size="13" text-anchor="end">${z ? '+' + U.n(z, 1) : '0'} ft</text>` }) }
+    zs.forEach((z, k) => { const q = k ? volume.find(w => w.z1 === z) : q0, c = k ? q.ring.reduce((m, p) => p[0] - p[1] > m[0] - m[1] ? p : m) : corner, [x, y] = T(...c, z).split(',').map(Number); if (last - y < 15) return; last = y; g += `<path d="M${x + 3} ${y}H${W - tag + 10}" stroke="var(--soft)"/><text x="${W - 4}" y="${y + 4.5}" font-size="13" text-anchor="end" style="paint-order:stroke;stroke:var(--bg);stroke-width:5px">${z ? '+' + U.n(z, 1) : '0'} ft</text>` }) }
   return `<svg viewBox="0 0 ${W} ${H.toFixed(1)}" role="img" aria-label="${U.esc(o.label)}">${g}</svg>`;
 }
 ArYe.axon = axon;
@@ -92,24 +101,39 @@ function envelopeOf(v, volume) {
   const b = box((v.boundary?.ring) || volume.flatMap(q => q.ring)), s = v.setbacks, lot = !!v.boundary;
   return { x0: b.x0 + (lot ? s.side : 0), x1: b.x1 - (lot ? s.side : 0), y0: b.y0 + (lot ? s.front : 0), y1: b.y1 - (lot ? s.rear : 0), base: s.base_height, top: v.max_height, upper: s.upper, lot };
 }
+// Section with the permitted envelope in blue and every Revit level on the right.
 function section(v, out, width) {
-  const e = envelopeOf(v, out.volume), dist = fromStreet(v.boundary), D = out.volume.map(q => { const d = q.ring.map(dist); return { ...q, a: Math.min(...d), b: Math.max(...d) } }), S = v.boundary?.streets?.[0]?.width;
-  const back = v.boundary ? Math.max(...v.boundary.ring.map(dist)) : e.y1, x0 = Math.min(0, e.y0) - (S ? 26 : 12), x1 = back + 8, top = Math.max(e.top, out.sum.height) + 10, L = 54, R = 8, s = Math.min((width - L - R) / (x1 - x0), 400 / (top + 8)), W = width, H = top * s + 26, ox = L + (W - L - R - (x1 - x0) * s) / 2 - x0 * s;
-  const X = d => +(ox + d * s).toFixed(1), Y = z => +((top - z) * s).toFixed(1), txt = (x, y, t, a = 'middle', c = '') => `<text x="${x}" y="${y}" font-size="13" text-anchor="${a}" ${c}>${U.esc(t)}</text>`;
-  let g = `<path d="M${X(x0)} ${Y(0)}H${X(x1)}" stroke="var(--ink)" stroke-width="2"/>`;
-  for (const q of D) { const n = q.to - q.from + 1, over = q.z1 > e.top + 1e-6; g += `<rect x="${X(q.a)}" y="${Y(q.z1)}" width="${(X(q.b) - X(q.a)).toFixed(1)}" height="${(Y(q.z0) - Y(q.z1)).toFixed(1)}" fill="${over ? 'var(--red)' : 'var(--mass1)'}" stroke="var(--ink)" stroke-width="1.5"/>`; for (let z of out.levels.slice(q.from, q.to).map(l => l.elevation)) g += `<path d="M${X(q.a)} ${Y(z)}H${X(q.b)}" stroke="var(--ink)" stroke-width=".7" opacity=".6"/>`; g += txt((X(q.a) + X(q.b)) / 2, Math.min(Y((q.z0 + q.z1) / 2) + 4.5, Y(q.z0) - 4), n > 1 ? `${q.from}-${q.to}` : q.from, 'middle', `style="paint-order:stroke;stroke:${over ? 'var(--red)' : 'var(--mass1)'};stroke-width:5px;${over ? 'fill:var(--on)' : ''}"`) }
-  g += `<path d="M${X(e.y0)} ${Y(0)}V${Y(e.base)}H${X(e.y0 + e.upper)}V${Y(e.top)}H${X(e.y1)}V${Y(0)}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="8 5"/>`;
-  const tight = Math.abs(Y(e.base) - Y(e.top)) < 15; g += txt(L - 6, Y(e.top) + 4, U.n(e.top, 1) + ' ft', 'end') + (tight ? '' : txt(L - 6, Y(e.base) + 4, U.n(e.base, 1) + ' ft', 'end')) + `<path d="M${L - 2} ${Y(e.top)}H${X(e.y0 + e.upper)}M${L - 2} ${Y(e.base)}H${X(e.y0)}" stroke="var(--soft)" stroke-dasharray="2 4"/>`;
-  g += txt(X(e.y0) - 4, Y(0) + 18, 'Street', 'end') + txt((X(e.y0) + X(e.y1)) / 2, Y(0) + 18, U.n(e.y1 - e.y0, 1) + ' ft deep'); if (e.lot && (X(back) - X(e.y1)) > 26) g += txt((X(back) + X(e.y1)) / 2, Y(0) + 18, 'Yard') + `<path d="M${X(back)} ${Y(0) - 8}V${Y(0) + 8}" stroke="var(--ink)" stroke-width="2"/>`;
-  return `<svg viewBox="0 0 ${W} ${H.toFixed(1)}" role="img" aria-label="Section through the building and the permitted envelope">${g}</svg>`;
+  const e = envelopeOf(v, out.volume), dist = fromStreet(v.boundary), D = out.volume.map(q => { const d = q.ring.map(dist); return { ...q, a: Math.min(...d), b: Math.max(...d) } });
+  const back = v.boundary ? Math.max(...v.boundary.ring.map(dist)) : e.y1, x0 = Math.min(0, e.y0) - 12, x1 = back + 4, top = Math.max(e.top, out.sum.height) + 6, L = 58, R = 124, W = width;
+  const s = Math.min((W - L - R) / (x1 - x0), 460 / top), H = top * s + 28, ox = L + (W - L - R - (x1 - x0) * s) / 2 - x0 * s, X = d => +(ox + d * s).toFixed(1), Y = z => +((top - z) * s).toFixed(1), end = X(x1);
+  const txt = (x, y, t, a = 'middle', c = '') => `<text x="${x}" y="${y}" font-size="13" text-anchor="${a}" ${c}>${U.esc(t)}</text>`, halo = 'style="paint-order:stroke;stroke:var(--mass1);stroke-width:6px"';
+  let g = `<path d="M${X(x0)} ${Y(0)}H${end}" stroke="var(--ink)" stroke-width="2"/>`;
+  for (const q of D) {
+    const x = X(q.a), w = (X(q.b) - x).toFixed(1), c = (x + X(q.b)) / 2, m = Y((q.z0 + q.z1) / 2);
+    g += `<rect x="${x}" y="${Y(q.z1)}" width="${w}" height="${(Y(q.z0) - Y(q.z1)).toFixed(1)}" fill="var(--mass1)" stroke="var(--ink)" stroke-width="1.5"/>`;
+    if (q.z1 > e.top + 1e-6) g += `<rect x="${x}" y="${Y(q.z1)}" width="${w}" height="${(Y(Math.max(e.top, q.z0)) - Y(q.z1)).toFixed(1)}" fill="var(--redfill)" stroke="var(--red)" stroke-width="2"/>`;
+    for (const l of out.levels.slice(q.from, q.to)) g += `<path d="M${x} ${Y(l.elevation)}H${X(q.b)}" stroke="var(--ink)" stroke-width=".7" opacity=".6"/>`;
+    if ((q.z1 - q.z0) * s > 34) g += txt(c, m - 3, q.to > q.from ? `Floors ${q.from}-${q.to}` : `Floor ${q.from}`, 'middle', halo) + txt(c, m + 14, U.n(areaOf(q.ring)) + ' sf', 'middle', halo);
+  }
+  let last = 1e9; out.levels.forEach((l, k) => {
+    const y = Y(l.elevation), q = D.find(w => k + 1 >= w.from && k + 1 <= w.to) || D.at(-1), red = l.elevation > e.top + 1e-6 ? 'style="fill:var(--red)"' : '';
+    g += `<path d="M${X(q.b)} ${y}H${end + 8}" stroke="var(--line)"/>`; if (last - y < 15) return; last = y;
+    g += txt(end + 14, y + 4.5, l.name.replace('Floor ', ''), 'start', 'font-weight="600" ' + red) + txt(W - 2, y + 4.5, `${l.elevation ? '+' : ''}${U.n(l.elevation, 2)} ft`, 'end', red);
+  });
+  g += `<path d="M${X(e.y0)} ${Y(0)}V${Y(e.base)}H${X(e.y0 + e.upper)}V${Y(e.top)}H${X(e.y1)}V${Y(0)}" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-dasharray="8 5"/>`;
+  const tag = (z, x) => `<path d="M${L - 4} ${Y(z)}H${x}" stroke="var(--blue)" stroke-dasharray="2 4"/>` + txt(L - 8, Y(z) + 4.5, U.n(z, 1) + ' ft', 'end', 'style="fill:var(--blue)"');
+  g += tag(e.top, X(e.y0 + e.upper)) + (Math.abs(Y(e.base) - Y(e.top)) < 15 ? '' : tag(e.base, X(e.y0)));
+  g += txt(X(x0), Y(0) + 19, 'Street', 'start') + txt(end, Y(0) + 19, e.lot ? U.n(back - e.y1, 1) + ' ft yard' : 'Rear', 'end');
+  return `<svg viewBox="0 0 ${W} ${H.toFixed(1)}" role="img" aria-label="Section through the building, the permitted envelope and the levels">${g}</svg>`;
 }
 
 ArYe.stage('massing', {
-  intro: 'Decide the floor heights. The page stacks the floors, measures them against the permitted envelope and lists the Revit levels.',
+  intro: 'Confirm the volume. The page stacks the floors, measures them against the permitted envelope and lists the Revit levels.',
   inputs: {
-    ground_height: { label: 'Ground floor height', unit: 'ft', type: 'number', min: 9, max: 25, step: 0.5, value: 13 },
-    typical_height: { label: 'Typical floor height', unit: 'ft', type: 'number', min: 8.5, max: 14, step: 0.25, value: 10 },
-    deduction: { label: 'Not counted in ZFA', unit: '%', type: 'number', min: 0, max: 15, step: 0.5, value: 0 }
+    heights: { label: 'Floor heights', type: 'select', options: [['concept', 'As in Concept'], ['own', 'Try others here']], value: 'concept' },
+    ground_height: { label: 'Ground floor height', unit: 'ft', type: 'number', min: 9, max: 25, step: 0.25, value: 15, show: i => i.heights === 'own' },
+    typical_height: { label: 'Typical floor height', unit: 'ft', type: 'number', min: 8.5, max: 14, step: 0.25, value: 10, show: i => i.heights === 'own' },
+    counted: { label: 'Gross area that counts as ZFA', unit: '%', type: 'number', min: 80, max: 100, step: 1, value: 95 }
   },
   compute: massing,
   // Level ids follow the floor number, so apply_stage.py finds the level of any unit.
@@ -126,10 +150,11 @@ ArYe.stage('massing', {
   render(el, ctx) {
     const { v, i, out } = ctx, s = out.sum;
     if (!out.volume.length) { el.innerHTML = '<p>There are no floors to stack. Check Concept and Blocking.</p>'; return }
-    el.innerHTML = `<style>.mz-two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;margin-top:20px;align-items:end}.mz-two figure{margin:0}.mz-two figcaption{font-size:14px;color:var(--soft);margin-top:8px}@media(max-width:820px){.mz-lev td:not(:last-child){white-space:nowrap}.mz-two{grid-template-columns:minmax(0,1fr)}}</style>
-      <div class="vals"><span class="val"><b>${s.floors}</b> floors</span><span class="val"><b>${U.n(s.height, 2)} ft</b> to the roof, ${s.height <= v.max_height ? U.n(v.max_height - s.height, 2) + ' ft to spare' : `<span class="bad">${U.n(s.height - v.max_height, 2)} ft too high</span>`}</span><span class="val"><b>${U.n(s.gross)} sf</b> gross</span><span class="val"><b>${U.n(s.zfa)} sf</b> ZFA${i.deduction ? '' : ', nothing deducted'}</span></div>
-      <div class="mz-two"><figure><div class="ax"></div><figcaption>Seen from the south west. Dashed: ${v.boundary ? 'permitted envelope' : 'height limits, drawn over the building footprint'}, to verify.</figcaption></figure><figure><div class="se"></div><figcaption>Section from street to rear. Dashed: base height, setback and maximum height, to verify.</figcaption></figure></div>
-      <h3 style="margin-top:28px">Levels</h3><div class="scroll"><table class="mz-lev"><thead><tr><th>Level</th><th>Elevation</th><th>Floor to floor</th><th>Outline area</th><th>Plan from</th></tr></thead><tbody>${[...out.levels].map((l, k) => { const q = out.volume.find(w => k + 1 >= w.from && k + 1 <= w.to), up = out.levels[k + 1]; return `<tr><td>${l.name}</td><td>${U.n(l.elevation, 2)} ft</td><td>${up ? U.n(up.elevation - l.elevation, 2) + ' ft' : ''}</td><td>${q && up ? U.n(areaOf(q.ring)) + ' sf' : ''}</td><td>${q && up ? (v.typical_floors.some(f => k + 1 >= f.from && k + 1 <= f.to) ? 'Blocking' : 'Concept, no units') : ''}</td></tr>` }).reverse().join('')}</tbody></table></div>`;
+    const left = v.max_height - s.height;
+    el.innerHTML = `<style>.mz-two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;margin-top:18px;align-items:end}.mz-two figure{margin:0}.mz-two figcaption{font-size:14px;color:var(--soft);margin-top:10px}@media(max-width:820px){.mz-two{grid-template-columns:minmax(0,1fr)}}</style>
+      <div class="facts"><span><b>${s.floors}</b>floors</span><span><b>${U.n(s.height, 2)} ft</b>${left >= 0 ? `to the roof, ${U.n(left, 2)} ft below the limit` : `<span class="bad">to the roof, ${U.n(-left, 2)} ft over the limit</span>`}</span><span><b>${U.n(s.zfa)} sf</b>ZFA, from ${U.n(s.gross)} sf gross</span></div>
+      <div class="mz-two"><figure><div class="ax"></div><figcaption>Seen from the south west.</figcaption></figure><figure><div class="se"></div><figcaption>Section from street to rear, with the Revit levels.</figcaption></figure></div>
+      <div class="legend"><span><svg width="26" height="8" style="display:inline-block;margin-right:6px" aria-hidden="true"><path d="M0 4H26" stroke="var(--blue)" stroke-width="2.5" stroke-dasharray="7 4"/></svg>${v.boundary ? 'Permitted envelope' : 'Height limits, drawn over the building footprint'}, to verify</span></div>`;
     const draw = () => { const a = el.querySelector('.ax'), b = el.querySelector('.se'); if (!a?.clientWidth) return; a.innerHTML = axon(out.volume, { width: a.clientWidth, label: 'Axonometric of the building', levels: out.levels, lot: v.boundary?.ring, envelope: envelopeOf(v, out.volume) }); b.innerHTML = section(v, out, b.clientWidth) };
     draw(); let w = el.clientWidth; new ResizeObserver(() => { if (el.isConnected && Math.abs(w - el.clientWidth) > 1) { w = el.clientWidth; draw() } }).observe(el);
   }

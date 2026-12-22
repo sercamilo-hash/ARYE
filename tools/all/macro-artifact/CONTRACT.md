@@ -19,6 +19,8 @@ ArYe.stage("blocking", {
 });
 ```
 
+`ctx.set` also takes several inputs at once, as one step that Undo reverts: `ctx.set({ studio: 10, br1: 25 }, "Mix: More families")`.
+
 `ok` is `true`, `false` or `null` (not measured). Never report `true` for something the code did not measure. If no solution exists, still return every value and add a failing check that names the rule that prevents it. Never relax a rule silently.
 
 ## Values (feet, square feet; x east, y north; rings counter-clockwise, not closed)
@@ -29,11 +31,11 @@ ArYe.stage("blocking", {
 | surroundings | `{buildings:[{id,lot,ring,height,height_source}], turn}` around the lot, same local axes; turn = degrees from true orientation |
 | lot_area, far, max_height, target_area, unit_estimate, floor_estimate | number |
 | district, program | string; program is `"MIH"`, `"UAP"` or `"Market"` |
-| setbacks | `{front, rear, side, base_height, upper}` (upper = extra front setback above base_height) |
+| setbacks | `{front, rear, side, base_height, upper, floor_plate:{base, upper}}` (upper = extra front setback above base_height; floor_plate = largest floor the yards allow, sf, because Feasibility does not read the boundary) |
 | unit_sizes | `{studio:{min,max}, br1:{..}, br2:{..}, br3:{..}}` net sf |
 | min_frontage | `{studio, br1, br2, br3}` |
-| footprint | `{ring, corridor:{x,y,w,d}, strips:[{id,x,y,w,d,facade:"S"\|"N"\|"E"\|"W"}]}`; strips are the space left for units |
-| cores | `[{id,x,y,w,d}]` |
+| footprint | `{ring, corridor:{x,y,w,d}, strips:[{id,x,y,w,d,facade:"S"\|"N"\|"E"\|"W"}]}`; strips are the space left for units. Also `plates` (ring, height and strips of each floor group) and `open` (sides with windows), used by Blocking |
+| cores | `[{id,x,y,w,d,stairs,lifts}]` |
 | first_volume | `[{from,to,ring}]` floors inclusive |
 | unit_mix | `{studio, br1, br2, br3}` percent, total 100 |
 | units | `{floors:[{type_id,from,to,units:[{id,type,x,y,w,d,net,front,facade,door:[x,y]}]}], totals:{studio,br1,br2,br3,all}}` |
@@ -57,6 +59,7 @@ The result goes to Revit through an MCP, stage by stage. To spend few tokens, th
 | param | `target` (`project` or an id), `name`, `value` |
 | hide | `target` (an id, or a prefix ending in `*`) |
 
+- Concept owns the floor heights. They reach Massing through `typical_floors.height`; Massing can try others, and then a check fails.
 - `id` is `<stage>.<thing>`, unique, stable, and never a counter that shifts when something is inserted.
 - Coordinates are rounded to 0.001 ft. All lengths in feet, areas in square feet.
 - `needs: ["massing"]` marks an operation that must wait for another stage (areas need levels).
@@ -71,7 +74,13 @@ The result goes to Revit through an MCP, stage by stage. To spend few tokens, th
 - Every operation can be written as one plain sentence (`Engine.readable`), so give elements names an architect recognises.
 
 ## Style
-Office language: English. Use the CSS variables and classes in `src/shell.html`; add no fonts, colours, libraries or network calls. `U.esc(text)`, `U.n(number)`, `U.plan(items, opts)` are shared helpers; read them in the shell. Colour always means the same: `--blue` where you are or act, or a limit line; `--green` approved or passes; `--red` (orange) changed, fails or review again; `--studio`, `--br1`, `--br2`, `--br3`, `--core` only for those things; `--mass1`, `--mass2` for building volumes. Never colour alone: add a word. Prefer a drawing to a paragraph and a comparison to a table. The shell already shows inputs, checks, critique, approval and Revit instructions, so a module draws only its result and does not repeat them. SVG text must stay at least 12px on a 390px screen. The page never scrolls sideways.
+Office language: English. Use the CSS variables and classes in `src/shell.html`; add no fonts, colours, libraries or network calls. `U.esc(text)`, `U.n(number)`, `U.plan(items, opts)` are shared helpers; read them in the shell. Colour always means the same: `--blue` where you are or act, or a limit line; `--green` approved or passes; `--red` (orange) changed, fails or review again; `--studio`, `--br1`, `--br2`, `--br3`, `--core` only for those things; `--mass1`, `--mass2` for building volumes. Never colour alone: add a word. Prefer a drawing to a paragraph and a comparison to a table. The shell already shows inputs, checks, critique, approval and Revit instructions, so a module draws only its result and does not repeat them. Shared classes: `.facts` (large figures), `.cards` with `.card` and `.card.on` (options to choose), `h3.sub` (heading inside a result), `.legend`, `.note`. Say "unit", not "home". SVG text must stay at least 12px on a 390px screen. The page never scrolls sideways.
 
 ## Data
 The starting project is invented and says so. No real address, BBL, client or project. Every code value shown carries its source and "to verify" until a person approves it.
+
+## Text and phones
+- The page works on a 320 px phone. Options go in `.cards` (they swipe on a phone); wide plans go in `.scroll`.
+- Keep text on screen short. The shell turns a long `.note`, a sentence without numbers inside a `.card`, and the `<title>` of a shape into an explanation that opens on hover, tap or keyboard focus. A note that says something is to be verified keeps a visible "To verify" mark.
+- Put the most important decisions first in `inputs`: after the fifth, they go under "More decisions" when there are more than six. Tables of eight rows or more start closed.
+- While a slider moves, `render` runs without keeping the change, so it must be fast and must not store anything.

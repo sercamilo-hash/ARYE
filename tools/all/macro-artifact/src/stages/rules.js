@@ -8,7 +8,7 @@ const names = l => l.map(t => U.types[t]).join(", ");
 ArYe.stage("rules", {
   intro: "Choose which unit rules apply to the program. Every rule shows its source and stays \"to verify\" until a person approves it.",
   inputs: {
-    set: { label: "Unit size rules", type: "select", options: [["open", "Not chosen yet (HPD used for now)"], ["hpd", "HPD sizes"], ["uap", "UAP minimums, ZR 27-16"]], value: "open" },
+    set: { label: "Unit size rules", type: "select", options: [["open", "Not chosen yet"], ["hpd", "HPD sizes"], ["uap", "UAP minimums, ZR 27-16"]], value: "open" },
     over: { label: "Largest unit above a UAP minimum, office assumption", unit: "%", type: "number", min: 0, max: 40, step: 1, value: 10 }
   },
   compute(v, i) {
@@ -31,17 +31,17 @@ ArYe.stage("rules", {
   },
   render(el, { v, i, out, set }) {
     const uap = i.set === "uap", isU = v.program === "UAP", tick = x => x ? "Yes" : "No";
-    const rule = (name, value, how, source, kind, used) => `<tr><td>${name}</td><td style="white-space:nowrap">${value}</td><td>${how}</td><td>${source}</td><td><b>Page missing</b></td><td>${kind}</td><td>To verify</td><td>${tick(used)}</td></tr>`;
+    const rule = (name, value, how, source, used) => `<tr><td>${name}</td><td style="white-space:nowrap">${value}</td><td>${how}</td><td>${source}. Page missing</td><td>To verify</td><td>${tick(used)}</td></tr>`;
     el.innerHTML = `${isU ? `<div class="alert" style="margin-top:0"><b>HPD and UAP ask for different unit sizes.</b><p>Someone on the team must choose. The two are never averaged.</p><div class="bar" style="margin-top:12px"><button class="btn${i.set === "hpd" ? " main" : ""}" data-set="hpd" aria-pressed="${i.set === "hpd"}">Use HPD sizes</button><button class="btn${uap ? " main" : ""}" data-set="uap" aria-pressed="${uap}">Use UAP minimums</button></div></div>` : ""}
       <div style="${ArYe.site.grid};margin-top:22px"><div><h3>Unit sizes, net sf</h3><div style="margin-top:10px"></div><p class="note">Solid: used in later stages. Grey: the other source.</p></div><div><h3>Smallest unit of each type, to scale</h3><div style="margin-top:10px"></div><p class="note">Width is the minimum frontage. Depth is the minimum area divided by it. Not a unit plan.</p></div></div>
-      <div class="scroll" style="margin-top:22px"><table style="min-width:900px"><thead><tr><th>Rule</th><th>Value</th><th>Measured</th><th>Source</th><th>Page</th><th>Kind</th><th>Status</th><th>In use</th></tr></thead><tbody>${T.map(t => rule(U.types[t] + " size", HPD[t].join("-") + " sf", "Net, wall face missing", HS, "Not known", !uap)).join("")}${T.map(t => rule(U.types[t] + " minimum", UAP[t] + " sf", "Net, inside walls", US, "Not known", uap)).join("")}${T.map(t => rule(U.types[t] + " frontage", FRONT[t] + " ft minimum", "Along the facade", FS, "Not known", true)).join("")}</tbody></table></div>
+      <div class="scroll" style="margin-top:22px"><table style="min-width:640px"><thead><tr><th>Rule</th><th>Value</th><th>Measured</th><th>Source</th><th>Status</th><th>In use</th></tr></thead><tbody>${T.map(t => rule(U.types[t] + " size", HPD[t].join("-") + " sf", "Net, wall face missing", HS, !uap)).join("")}${T.map(t => rule(U.types[t] + " minimum", UAP[t] + " sf", "Net, inside walls", US, uap)).join("")}${T.map(t => rule(U.types[t] + " frontage", FRONT[t] + " ft minimum", "Along the facade", FS, true)).join("")}</tbody></table></div>
       ${uap ? `<p class="note">UAP gives no maximum here. The page uses the minimum plus ${i.over}%, an office assumption.</p>` : ""}`;
     el.querySelectorAll("[data-set]").forEach(b => { b.onclick = () => set("set", b.dataset.set); });
     const [chart, plans] = [...el.querySelectorAll(":scope > div")].find(x => x.style.display === "grid").children;
     ArYe.site.fit(chart.children[1], W => {
       const lo = 250, hi = 1100, X = a => (a - lo) / (hi - lo) * W, RH = 82, g = [];
       const lane = (y, a, b, text, on) => {
-        const x0 = X(a), x1 = b ? X(b) : Math.min(W - 9, x0 + 34), left = x0 > W * 0.55, c = on ? "var(--ink)" : "var(--br2)";
+        const x0 = X(a), x1 = b ? X(b) : Math.min(W - 9, x0 + 34), left = x0 > W * 0.55, c = on ? "var(--ink)" : "var(--mass2)";
         g.push(b ? `<rect x="${x0.toFixed(1)}" y="${y - 7}" width="${(x1 - x0).toFixed(1)}" height="14" fill="${c}"/>` : `<path d="M${x0.toFixed(1)} ${y - 8}V${y + 8}M${x0.toFixed(1)} ${y}H${x1.toFixed(1)}M${(x1 - 6).toFixed(1)} ${y - 5}L${x1.toFixed(1)} ${y}L${(x1 - 6).toFixed(1)} ${y + 5}" fill="none" stroke="${c}" stroke-width="3"/>`);
         g.push(`<text x="${(left ? x0 - 9 : x1 + 9).toFixed(1)}" y="${y + 4.5}" font-size="13" font-weight="${on ? 600 : 400}" text-anchor="${left ? "end" : "start"}">${text}</text>`);
       };

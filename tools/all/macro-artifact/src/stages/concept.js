@@ -3,8 +3,8 @@ const R3 = x => Math.round(x * 1000) / 1000, R2 = x => Math.round(x * 100) / 100
 const rect = (x, y, w, d) => [[x, y], [x + w, y], [x + w, y + d], [x, y + d]].map(p => p.map(R3));
 const STAIR = 10, LIFT = 18, END = 17, FULL = 24, MIN_W = 45, SHALLOW = 16;
 const SCHEMES = {
-  central: ["Central core", "Elevators in the middle, a stair near each end. Short walks and four corners for homes. Three pieces to build."],
-  ends: ["Two end cores", "One elevator and one stair at each end. No dead ends and one long run of homes. The two rear corners go to the cores."],
+  central: ["Central core", "Elevators in the middle, a stair near each end. Short walks and four corners for units. Three pieces to build."],
+  ends: ["Two end cores", "One elevator and one stair at each end. No dead ends and one long run of units. The two rear corners go to the cores."],
   offset: ["Offset core", "Elevators and a stair together on one side, second stair on the other. Compact, but the walk to the elevator is long."]
 };
 
@@ -33,7 +33,7 @@ function scheme(key, v, i) {
     return [...(S.d > 4 && !(up && single) ? [S] : []), ...north.map(([x, w], n) => ({ id: names[n], x: R3(x), y: R3(ny), w: R3(w), d: R3(sd), facade: "N" }))];
   };
   // Upper floors
-  // If what is left on the street side is too shallow for homes, upper floors keep only the rear homes and the roof becomes a terrace.
+  // If what is left on the street side is too shallow for units, upper floors keep only the rear units and the roof becomes a terrace.
   const up = Math.max(0, (s.upper || 0) - (i.setback_from === "line" ? i.street : 0)), single = up > 0 && sd - up < SHALLOW, upCut = single ? Math.max(up, sd - 1) : up;
   const base = W * depth, upper = W * (depth - upCut), limit = v.target_area / (i.counted / 100);
   let n = 0, z = 0, gross = 0, split = 0;
@@ -66,15 +66,15 @@ function scheme(key, v, i) {
 ArYe.stage("concept", {
   intro: "Decide where the building sits, how deep it is, and where people go up and down.",
   inputs: {
-    scheme: { label: "Scheme", type: "select", options: Object.entries(SCHEMES).map(([k, s]) => [k, s[0]]), value: "central" },
+    scheme: { label: "Scheme", type: "select", options: Object.entries(SCHEMES).map(([k, s]) => [k, s[0]]), value: "central", show: () => false },
     depth: { label: "Building depth", unit: "ft", type: "number", min: 40, max: 75, step: 0.5, value: 58 },
     corridor: { label: "Corridor width", unit: "ft", type: "number", min: 4, max: 8, step: 0.25, value: 5.5 },
     street: { label: "Street wall, behind the front line", unit: "ft", type: "number", min: 0, max: 20, step: 0.5, value: 0 },
     setback_from: { label: "Upper setback measured from", type: "select", options: [["wall", "Street wall"], ["line", "Front line of the lot"]], value: "wall" },
     side: { label: "Open space at the side", unit: "ft", type: "number", min: 0, max: 40, step: 0.5, value: 12 },
     side_at: { label: "Side left open", type: "select", options: [["east", "East"], ["west", "West"], ["both", "Both, same width"]], value: "east" },
-    end_bay: { label: "Homes beyond the end stairs", unit: "ft", type: "number", min: 0, max: 70, step: 0.5, value: 39.5 },
-    ground: { label: "Ground floor", type: "select", options: [["rear", "Common rooms on street, homes at rear"], ["none", "No homes"], ["both", "Homes on both sides"]], value: "rear" },
+    end_bay: { label: "Units beyond the end stairs", unit: "ft", type: "number", min: 0, max: 70, step: 0.5, value: 39.5, show: i => i.scheme !== "ends" },
+    ground: { label: "Ground floor", type: "select", options: [["rear", "Units at the rear only"], ["none", "No units"], ["both", "Units on both sides"]], value: "rear" },
     ground_h: { label: "Ground floor height", unit: "ft", type: "number", min: 9, max: 18, step: 0.25, value: 15 },
     floor_h: { label: "Typical floor height", unit: "ft", type: "number", min: 8.5, max: 12, step: 0.25, value: 10 },
     counted: { label: "Gross area that counts as ZFA", unit: "%", type: "number", min: 80, max: 100, step: 1, value: 95 }
@@ -94,7 +94,7 @@ ArYe.stage("concept", {
     add("Street wall height", ft(f.wall), "Up to " + ft(v.setbacks.base_height || v.max_height), f.wall > 0 && f.wall <= (v.setbacks.base_height || v.max_height) + 1e-6, "Zoning analysis, to verify");
     if (o.first_volume.length > 1) add("Setback above the base, from the " + (i.setback_from === "line" ? "front line" : "street wall"), ft((i.setback_from === "line" ? i.street : 0) + f.up), "At least " + ft(v.setbacks.upper || 0), (i.setback_from === "line" ? i.street : 0) + f.up >= (v.setbacks.upper || 0) - 1e-6, "Zoning analysis, to verify");
     if (o.first_volume.length > 1 && i.setback_from === "line") add("Setback may be measured from the front line", ft(f.up) + " behind the street wall", "Team to confirm", null, "Zoning Resolution, section missing");
-    if (o.first_volume.length > 1 && f.single) add("Street homes above the setback", "None: the setback leaves less than " + SHALLOW + " ft", "Rear homes only, with a street terrace", null, "Working rule of this mockup, to confirm");
+    if (o.first_volume.length > 1 && f.single) add("Street units above the setback", "None: the setback leaves less than " + SHALLOW + " ft", "Rear units only, with a street terrace", null, "Working rule of this mockup, to confirm");
     const N = x => Math.round(x).toLocaleString("en-US") + " sf";
     add("Zoning floor area of first volume", N(f.zfa) + " (" + i.counted + "% of " + N(f.gross) + " gross)", "Up to " + N(v.target_area), f.zfa <= v.target_area + 1, "Feasibility study. Percentage is an office assumption, to verify");
     add("Distance between the two stairs", ft(f.apart), "At least " + ft(f.third) + " (1/3 of the diagonal)", f.apart >= f.third, "NYC Building Code ch. 10, sprinklered building, to verify");
@@ -119,23 +119,23 @@ ArYe.stage("concept", {
       const box = (q, fill, x = "") => `<rect x="${X(q.x)}" y="${Y(q.y + q.d)}" width="${R2(q.w * s)}" height="${R2(q.d * s)}" fill="${fill}" ${x}/>`, tx = (x, y, t, o2 = "") => `<text x="${R2(x)}" y="${R2(y)}" font-size="14" text-anchor="middle" ${o2}>${U.esc(t)}</text>`;
       const f = o.footprint, c = f.corridor, b = { x: f.ring[0][0], y: f.ring[0][1], w: f.ring[1][0] - f.ring[0][0], d: f.ring[2][1] - f.ring[1][1] }, last = o.first_volume[o.first_volume.length - 1], uy = last.ring[0][1], ru = Y1 - (v.setbacks.rear || 0);
       let g = `<rect x="${X(X0)}" y="${Y(Y1)}" width="${R2((X1 - X0) * s)}" height="${R2((Y1 - Y0) * s)}" fill="var(--fill)"/><polygon points="${A.map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="1" stroke-dasharray="${big ? "10 4 2 4" : "5 3"}"/>`;
-      g += f.strips.map(q => box(q, "var(--br1)", 'stroke="var(--ink)" stroke-width="1"')).join("") + box(c, "var(--bg)", 'stroke="var(--ink)" stroke-width="1"') + o.cores.map(q => box(q, "var(--core)")).join("") + box(b, "none", `stroke="var(--ink)" stroke-width="${big ? 3 : 2}"`);
+      g += f.strips.map(q => box(q, "var(--mass1)", 'stroke="var(--ink)" stroke-width="1"')).join("") + box(c, "var(--bg)", 'stroke="var(--ink)" stroke-width="1"') + o.cores.map(q => box(q, "var(--core)")).join("") + box(b, "none", `stroke="var(--ink)" stroke-width="${big ? 3 : 2}"`);
       if (uy > b.y + 0.1) g += `<path d="M${X(b.x)} ${Y(uy)}H${X(b.x + b.w)}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
       if (big) {
         if (v.setbacks.rear) g += `<path d="M${X(X0)} ${Y(ru)}H${X(X1)}" stroke="var(--soft)" stroke-dasharray="3 4"/>`;
         g += tx(X((X0 + X1) / 2), Y((Y1 + Math.max(ru, b.y + b.d)) / 2) + 5, "Rear yard, " + ft(Y1 - b.y - b.d)) + tx(X((X0 + X1) / 2), H - 6, (v.boundary.streets[0] || {}).name || "Street") + tx(X(b.x + b.w / 2), Y(c.y + c.d / 2) + 5, "Corridor " + ft(c.d));
-        g += f.strips.map(q => tx(X(q.x + q.w / 2), Y(q.y + q.d / 2) + (q.facade === "S" ? -8 : 5), q.w * s > 130 ? "Homes " + ft(q.w) + " x " + ft(q.d) : ft(q.w))).join("");
-        g += o.cores.map(q => q.w * s < 30 ? "" : [q.lifts && (q.lifts > 1 ? "Lifts" : "Lift"), q.stairs && "Stair"].filter(Boolean).map((t, k, L) => `<text x="${X(q.x + q.w / 2)}" y="${Y(q.y + q.d / 2) + 5 + (k - (L.length - 1) / 2) * 17}" font-size="14" text-anchor="middle" style="fill:var(--bg)">${t}</text>`).join("")).join("");
-        if (uy > b.y + 0.1) g += tx(X(b.x + b.w / 2), Y(uy) - 7, "Upper floors start here", "");
+        g += f.strips.map(q => tx(X(q.x + q.w / 2), Y(q.y + q.d / 2) + (q.facade === "S" ? 24 : 5), q.w * s > 170 ? "Units " + ft(q.w) + " x " + ft(q.d) : ft(q.w))).join("");
+        g += o.cores.map(q => q.w * s < 30 ? "" : [q.lifts && "Elev.", q.stairs && "Stair"].filter(Boolean).map((t, k, L) => `<text x="${X(q.x + q.w / 2)}" y="${Y(q.y + q.d / 2) + 5 + (k - (L.length - 1) / 2) * 17}" font-size="14" text-anchor="middle" style="fill:var(--bg)">${t}</text>`).join("")).join("");
+        if (uy > b.y + 0.1) g += tx(X(b.x + b.w / 2), Y(uy) + 19, (cur.facts.single ? "Upper floors stop at the corridor" : "Upper floors start here"), "");
         const dy = Y(Y1) - 16, dx = X(X0) - 16;
         g += `<path d="M${X(b.x)} ${dy}H${X(b.x + b.w)}M${X(b.x)} ${dy - 5}v10M${X(b.x + b.w)} ${dy - 5}v10M${dx} ${Y(b.y)}V${Y(b.y + b.d)}M${dx - 5} ${Y(b.y)}h10M${dx - 5} ${Y(b.y + b.d)}h10" stroke="var(--ink)" fill="none"/>` + tx(X(b.x + b.w / 2), dy - 8, ft(b.w)) + `<text transform="translate(${dx - 9} ${Y(b.y + b.d / 2)}) rotate(-90)" font-size="14" text-anchor="middle">${ft(b.d)}</text>`;
       }
       return `<svg viewBox="0 0 ${Wd} ${R2(H)}" role="img" aria-label="${SCHEMES[o.key][0]} plan" style="width:100%;${big ? "min-width:800px" : ""}">${g}</svg>`;
     };
-    const cur = out.options.find(o => o.key === i.scheme), rows = [["Floor left for homes", f => U.n(f.unitShare) + "%"], ["Longest walk to an elevator", f => ft(f.lift)], ["Longest dead end", f => ft(f.dead)], ["Rear front used by cores", f => ft(f.lost)], ["Corners free for homes", f => f.corners + " of 4"]];
-    el.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:18px">` + out.options.map(o => { const on = o === cur; return `<div style="border:${on ? "3px solid var(--blue)" : "1.5px solid var(--line)"};padding:14px;display:flex;flex-direction:column;gap:10px"><h3>${SCHEMES[o.key][0]}</h3>${plan(o)}<p style="font-size:14px;flex:1">${SCHEMES[o.key][1]}</p><table>${rows.map(([n, g]) => `<tr><td style="padding:5px 8px 5px 0;font-size:14px">${n}</td><td style="padding:5px 0;font-size:14px;text-align:right;white-space:nowrap;font-weight:600">${g(o.facts)}</td></tr>`).join("")}</table><button class="btn${on ? " main" : ""}" data-scheme="${o.key}" aria-pressed="${on}">${on ? "Selected" : "Choose"}</button></div>`; }).join("") + `</div>
-      <h3 style="margin:28px 0 10px">${SCHEMES[cur.key][0]} on the lot</h3><div class="scroll" tabindex="0" role="group" aria-label="Plan, scrolls sideways on small screens">${plan(cur, 1)}</div>
-      <p class="note">${cur.facts.floors} floors, ${ft(cur.facts.height)} tall, ${U.n(cur.facts.gross)} sf gross (feasibility estimated ${U.n(v.floor_estimate, 1)} floors). ${out.first_volume.length > 1 ? `Floors ${out.first_volume[1].from} to ${out.first_volume[1].to} step back from the street${cur.facts.single ? ", with homes only at the rear" : ""}.` : "No floor needs the upper setback."} ${out.footprint.open.length ? "The corridor ends in a window at the open side." : "Side walls are on the lot line, so the corridor has no windows."}</p>`;
+    const cur = out.options.find(o => o.key === i.scheme), rows = [["Floor left for units", f => U.n(f.unitShare) + "%"], ["Longest walk to an elevator", f => ft(f.lift)], ["Longest dead end", f => ft(f.dead)], ["Rear front used by cores", f => ft(f.lost)], ["Corners free for units", f => f.corners + " of 4"]];
+    el.innerHTML = `<div class="cards">` + out.options.map(o => { const on = o === cur; return `<div class="card${on ? " on" : ""}"><h3>${SCHEMES[o.key][0]}</h3>${plan(o)}<p class="grow">${SCHEMES[o.key][1]}</p><table>${rows.map(([n, g]) => `<tr><td>${n}</td><td>${g(o.facts)}</td></tr>`).join("")}</table><button class="btn${on ? " main" : ""}" data-scheme="${o.key}" aria-pressed="${on}">${on ? "Selected" : "Choose"}</button></div>`; }).join("") + `</div>
+      <h3 class="sub">${SCHEMES[cur.key][0]} on the lot</h3><div class="scroll" tabindex="0" role="group" aria-label="Plan, scrolls sideways on small screens">${plan(cur, 1)}</div>
+      <p class="note">${cur.facts.floors} floors, ${ft(cur.facts.height)} tall, ${U.n(cur.facts.gross)} sf gross (feasibility estimated ${U.n(v.floor_estimate, 1)} floors). ${out.first_volume.length > 1 ? `Floors ${out.first_volume[1].from} to ${out.first_volume[1].to} step back from the street${cur.facts.single ? ", with units only at the rear" : ""}.` : "No floor needs the upper setback."} ${out.footprint.open.length ? "The corridor ends in a window at the open side." : "Side walls are on the lot line, so the corridor has no windows."}</p>`;
     el.querySelectorAll("[data-scheme]").forEach(b => b.onclick = () => ctx.set("scheme", b.dataset.scheme));
   }
 });

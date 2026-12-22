@@ -159,15 +159,15 @@ ArYe.stage("lot", {
       }).join("");
       const xs = all.map(p => p[0]), ys = all.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y, px = Math.max(280, map.clientWidth), fs = 13 * w / px;
       const tag = (p, t, b) => `<text x="${p[0].toFixed(1)}" y="${(p[1] + fs / 3).toFixed(1)}" font-size="${(b ? fs * 1.1 : fs).toFixed(1)}" text-anchor="middle" ${b ? 'font-weight="600"' : ""} style="pointer-events:none;paint-order:stroke;stroke:var(--${b ? "studio" : "bg"});stroke-width:${(fs / 3).toFixed(1)}px">${U.esc(t)}</text>`;
-      const names = (site.streets || []).filter(t => { const a = t.ring.map(p => p[0]), b = t.ring.map(p => p[1]); return Math.max(...a) - Math.min(...a) > (Math.max(...b) - Math.min(...b)) || flat; }).sort((a, b) => area(b.ring) - area(a.ring)).filter((t, k, all) => all.findIndex(q => q.name === t.name) === k).map(t => tag(P(...mid(t.ring)), t.name)).join("");
+      const names = (site.streets || []).filter(t => { const a = t.ring.map(p => p[0]), b = t.ring.map(p => p[1]); return Math.max(...a) - Math.min(...a) > (Math.max(...b) - Math.min(...b)) || flat; }).sort((a, b) => area(b.ring) - area(a.ring)).filter((t, k, all) => all.findIndex(q => q.name === t.name) === k).map(t => [P(...mid(t.ring)), t.name]).filter(([p]) => { const q = P(...mid(lot.ring)); return Math.abs(p[1] - q[1]) > 1.5 * fs || Math.abs(p[0] - q[0]) > 7 * fs; }).map(t => tag(...t)).join("");
       map.innerHTML = `<svg viewBox="${x} ${y} ${w} ${h}" style="width:100%" role="img" aria-label="Block with ${site.lots.length} lots; ${U.esc(lot.name)} is the project">${ground}${names}${blocks}${tag(P(...mid(lot.ring)), U.n(out.lot_area) + " sf", 1)}</svg>`;
     };
     paint();
-    const pick = id => id && id !== lot.id && set("pick", id);
+    const pick = id => id && id !== lot.id && set("pick", id, "Another lot chosen");
     map.onclick = e => pick(e.target.closest("[data-lot]")?.dataset.lot);
     el.querySelector("[data-lot-list]").onchange = e => { e.stopPropagation(); pick(e.target.value); };
     el.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { look = b.dataset.look; el.querySelectorAll("[data-look]").forEach(q => q.setAttribute("aria-pressed", q === b)); paint(); });
-    const open = s => { const bad = ArYe.siteFile.problem(s); if (bad) return el.querySelector("[data-err]").textContent = bad; i.pick = s.subject; set("site", s); };
+    const open = s => { const bad = ArYe.siteFile.problem(s); if (bad) return el.querySelector("[data-err]").textContent = bad; set({ site: s, pick: s.subject }, "New block loaded"); };
     el.querySelector("[data-sample]").onclick = () => open(SAMPLE);
     el.querySelector("[type=file]").onchange = async e => { e.stopPropagation(); try { open(JSON.parse(await e.target.files[0].text())); } catch { el.querySelector("[data-err]").textContent = "The file could not be read. Use the file written by the NYC lot reader."; } };
   }

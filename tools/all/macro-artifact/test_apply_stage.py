@@ -74,7 +74,7 @@ class Pure(unittest.TestCase):
         good = area("1")
         self.assertIsNone(A.check_op(good, "blocking"))
         for change in ({"op": "wall"}, {"id": "massing.x"}, {"ring": BOX[::-1]}, {"ring": BOX + [[0, 0]]}, {"ring": [[0, 0], [1, 1]]},
-                       {"ring": [[0, 0], [float("nan"), 0], [1, 1]]}, {"floors": [3, 2]}, {"floors": 3}, {"name": ""}, {"type": None}, {"needs": ["roof"]}):
+                       {"ring": [[0, 0], [float("nan"), 0], [1, 1]]}, {"floors": [3, 2]}, {"floors": 3}, {"name": ""}, {"type": None}, {"needs": ["Roof 1"]}):
             self.assertTrue(A.check_op(dict(good, **change), "blocking"), change)
         self.assertTrue(A.check_op(mass("massing.v", 0), "massing"))
         self.assertTrue(A.check_op({"op": "line", "id": "lot.b", "style": "wavy", "ring": BOX}, "lot"))

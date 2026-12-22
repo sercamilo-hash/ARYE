@@ -40,7 +40,7 @@ import re
 import uuid
 
 SCHEMA = "arye-revit/1"
-STAGES = ["lot", "zoning", "rules", "feasibility", "concept", "mix", "blocking", "massing", "pyrevit"]
+STAGE = re.compile(r"[a-z][a-z0-9_-]*$")  # any stage: projects add their own
 # Order inside Revit: areas need levels, hiding comes last.
 KINDS = ["level", "line", "mass", "area", "param", "hide"]
 FIELDS = {"level": ["name", "z"], "line": ["style"], "mass": ["name", "ring", "z0", "z1"],
@@ -68,6 +68,10 @@ def version_of(text):
 
 
 NEVER_SENT = version_of("[]")
+
+
+def is_stage(x):
+    return isinstance(x, TEXT) and bool(STAGE.match(x)) and x not in ("all", "version", "view")
 
 
 def number(x):
@@ -140,8 +144,8 @@ def check_op(op, stage):
     bad = [f for f in ("name", "type", "target", "style") if f in op and (not isinstance(op[f], TEXT) or not op[f])]
     if bad:
         return "%s: %s is not text" % (name, bad[0])
-    if not isinstance(op.get("needs", []), list) or any(n not in STAGES for n in op.get("needs", [])):
-        return "%s: needs an unknown stage" % name
+    if not isinstance(op.get("needs", []), list) or any(not is_stage(n) for n in op.get("needs", [])):
+        return "%s: needs is not a list of stages" % name
     if kind == "level" and not number(op["z"]):
         return "%s: z is not a number" % name
     if kind == "line":
@@ -183,7 +187,7 @@ def read(data, stage):
         return [], ["The file has no stages"]
     errors, seen, names = [], set(), set()
     for p in packs:
-        if not isinstance(p, dict) or p.get("schema") != SCHEMA or p.get("stage") not in STAGES:
+        if not isinstance(p, dict) or p.get("schema") != SCHEMA or not is_stage(p.get("stage")):
             return [], ["A part of the file has no known stage"]
         s = p["stage"]
         if s in names:
