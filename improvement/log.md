@@ -1,0 +1,21 @@
+# Improvement log
+
+Last round: 2026-12-22T06:55Z (setup)
+
+States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
+
+| ID | Lesson | Evidence | Target | Count | State |
+|---|---|---|---|---|---|
+| L01 | A district missing from the table must not take another value. It must say "not coded, verify". | `zr-plus/zoningRules.js:130-141` falls back to FAR 2.2 and fixed heights | code | 1 | proposed |
+| L02 | Removing a Revit view template does not clean the view: filters, overrides and style stay. One function should reset it. | Sheet session, 2026-12-13 | code | 1 | proposed |
+| L03 | Rebuilding a sheet must not erase work. Each task deletes only what it made and draws it again. | Sheet session, 2026-12-13 | code | 1 | proposed |
+| L04 | One-off tasks pile up. Prefer a few general functions, with project data outside the code. | Sheet session, 2026-12-13 | code | 1 | proposed |
+| L05 | A duplicated view can keep a saved orientation and block cropping. | Sheet session, 2026-12-13; not confirmed as solved | code | 1 | proposed |
+| L06 | Unit area ranges differ between office studies. Each range needs its source, page and whether it is net or gross. | Two studies use 300-350 sf for a studio, another uses 350-400 sf | person | 1 | proposed |
+| L07 | A fixed number must not be presented as calculated. | `bautools/ZoningFloorArea/Services/NeuralGenerativeSolver.cs:242` and four similar lines | code | 1 | proposed |
+| L08 | A tool must not write "OK" on a rule it did not measure. | `zr-plus/csvExporter.js:240-254` has "OK" as fixed text | code | 1 | proposed |
+| L09 | A new lot must not arrive with another project's building. | `zr-plus/api/index.js:56-66` loads the same two buildings for every lot | code | 1 | proposed |
+| L10 | HPD and UAP give different minimum areas. Which one applies depends on the program and how each one measures. | Two sources with different ranges in office studies | person | 1 | proposed |
+| L11 | Everything delivered to the office is in English. | User correction, 2026-12-22 | skill | 1 | approved |
+| L12 | Generated code goes to GitHub with run instructions for its stage. | User request, 2026-12-22 | skill | 1 | approved |
+| L13 | Every stage sends its own Revit instructions. The AI sends one short call; geometry travels in a file and only changes are sent. | User request, 2026-12-22 | code | 1 | approved |
