@@ -428,5 +428,35 @@
   "change": "One menu beside the lot, on every stage. The stage on screen stays, and work that was not saved is kept.",
   "state": "done",
   "why": "Asked by the user, checked on desk and phone"
+ },
+ {
+  "id": "C44",
+  "round": 8,
+  "critic": "page",
+  "where": "Project overview",
+  "what": "The overview listed the stages but never showed the project growing from one to the next.",
+  "change": "One fixed drawing that builds itself while the page scrolls, from the lot to the volume. Going up takes it apart.",
+  "state": "done",
+  "why": "Asked by the user"
+ },
+ {
+  "id": "C45",
+  "round": 8,
+  "critic": "page",
+  "where": "Project overview, drawing",
+  "what": "Figures of stages nobody approved read as results, unit colours had no key and the dormer had no name.",
+  "change": "Preliminary under each step not approved, unit counts with their colour, dormer and setback height named.",
+  "state": "done",
+  "why": "Checked on desk, phone, sideways and dark"
+ },
+ {
+  "id": "C46",
+  "round": 8,
+  "critic": "page",
+  "where": "Project overview, drawing",
+  "what": "Dark mode showed roofs as holes, Skip looked disabled and a phone on its side left little room.",
+  "change": "Project colours fixed in both modes, Skip above the fade, caption in a column when the screen is low.",
+  "state": "done",
+  "why": "Checked on desk, phone, sideways and dark"
  }
 ]

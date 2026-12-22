@@ -35,3 +35,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L27 | A field name that means something to the page must not be used for something else. Feasibility used the name of a reason to wait and never reached Revit. | Review of all stages, 2026-12-22 | code | 1 | testing |
 | L28 | One set of starting values does not fit every lot. Measure the options on the real lot and start from the best, and never touch a building a person already changed. | Nine lots measured, 2026-12-22 | code | 1 | testing |
 | L29 | A recommendation must say what does not work in it. The best path did not count units whose rooms do not fit. | Review of the paths, 2026-12-22 | code | 1 | testing |
+| L30 | A drawing tied to the scroll follows it with a short delay and is a pure function of its position. Direct scroll moved in 22 jumps, the damped one in about 150 small steps. | Scroll drawing, 2026-12-22 | code | 1 | testing |
