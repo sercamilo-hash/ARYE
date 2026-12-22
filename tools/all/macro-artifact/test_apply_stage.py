@@ -192,6 +192,9 @@ class Id(object):
         return hash(self.Value)
 
 
+NEVER = A.NEVER_SENT
+
+
 class Entity(object):
     def __init__(self, schema=None):
         self.data = {}
@@ -213,6 +216,9 @@ class Element(object):
 
     def GetEntity(self, _):
         return self.entity
+
+    def DeleteEntity(self, _):
+        self.entity = Entity()
 
     def SetEntity(self, e):
         assert self.doc.open, "changed outside a transaction"
@@ -271,6 +277,10 @@ class ViewPlan(View):
 
 class ViewSheet(View):
     SheetNumber, ViewType = "", "DrawingSheet"
+
+    def GetAllPlacedViews(self):
+        return Bag(Count=len([e for e in self.doc.all if isinstance(e, Viewport) and e.sheet is self]))
+
     Outline = property(lambda s: Bag(Min=Bag(U=0.0, V=0.0), Max=Bag(U=1.4, V=0.9)))
 
 
@@ -363,14 +373,14 @@ class Doc(object):
 
 def fake_api():
     class Collector(object):
-        def __init__(self, doc):
+        def __init__(self, doc, view=None):
             self.items = list(doc.all)
 
         def WherePasses(self, _):
             return [e for e in self.items if e.entity.IsValid()]
 
         def OfCategory(self, _):
-            return Bag(WhereElementIsElementType=lambda: [])
+            return Bag(WhereElementIsElementType=lambda: [], WhereElementIsNotElementType=lambda: [])
 
         def OfClass(self, k):
             return [e for e in self.items if isinstance(e, k)]
@@ -495,7 +505,7 @@ class Imitation(unittest.TestCase):
     def test_sheets_get_their_view_when_the_level_arrives(self):
         plan = {"op": "sheet", "id": "concept.sheet.A-101", "number": "A-101", "name": "FIRST FLOOR", "size": "48x36", "view": "plan", "scale": 64, "level": "massing.L01"}
         table = {"op": "sheet", "id": "concept.sheet.T-001", "number": "T-001", "name": "TITLE", "size": "48x36", "view": "text"}
-        self.assertEqual(self.send(pack("concept", [plan, table])), "concept: 2 created, 0 updated, 0 removed, 0 errors.")
+        self.assertEqual(self.send(pack("concept", [plan, table])), "concept: 2 created, 0 updated, 0 removed, 0 errors. Note: the plan view of A-101 waits for its level; send Massing.")
         self.assertEqual([len(self.doc.ours(k)) for k in (ViewSheet, ViewDrafting, ViewPlan)], [2, 1, 0])
         self.send(pack("massing", LEVELS))
         views = self.doc.ours(ViewPlan)
@@ -507,6 +517,44 @@ class Imitation(unittest.TestCase):
         ViewSheet(self.doc).SheetNumber = "T-001"
         op = {"op": "sheet", "id": "concept.sheet.T-001", "number": "T-001", "name": "TITLE", "size": "48x36", "view": "text"}
         self.assertIn("already has a sheet T-001", self.send(pack("concept", [op])))
+
+    def test_the_short_text_creates_and_then_updates_only_what_changed(self):
+        first = "ARYE SHEETS 1\nconcept 48x36 %s v1\n+ A-101 | FIRST FLOOR | plan | 64 | L01\n+ T-001 | TITLE | text" % NEVER
+        self.assertIn("dry run, would be 2 created", A.apply_sheets(first, dry_run=True, doc=self.doc))
+        self.assertEqual(self.doc.ours(ViewSheet), [])
+        line = A.apply_sheets("Use the revit-sheets skill:\n" + first, doc=self.doc)
+        self.assertEqual(line, "sheets: 2 created, 0 updated, 0 removed, 0 errors. Note: the plan view of A-101 waits for its level; send Massing.")
+        ids = {s.SheetNumber: s.Id for s in self.doc.ours(ViewSheet)}
+        table = self.doc.ours(ViewDrafting)[0].Id
+        self.assertIn("already applied", A.apply_sheets(first, doc=self.doc))
+        line = A.apply_sheets("ARYE SHEETS 1\nconcept 48x36 v1 v2\n+ T-001 | COVER | text\n+ A-102 | SECOND FLOOR | plan | 64 | L02\n- A-101", doc=self.doc)
+        self.assertTrue(line.startswith("sheets: 1 created, 1 updated, 1 removed, 0 errors."), line)
+        now = {s.SheetNumber: (s.Id, s.Name) for s in self.doc.ours(ViewSheet)}
+        self.assertEqual(sorted(now), ["A-102", "T-001"])
+        self.assertEqual(now["T-001"], (ids["T-001"], "COVER"))
+        self.assertEqual([(v.Id, v.Name) for v in self.doc.ours(ViewDrafting)], [(table, "ARYE T-001 COVER")])
+        self.assertIn("follows version v1, the model has v2", A.apply_sheets("ARYE SHEETS 1\nconcept 48x36 v1 v3\n- T-001", doc=self.doc))
+
+    def test_a_sheet_of_the_office_is_taken_only_when_asked_and_never_deleted(self):
+        theirs = ViewSheet(self.doc)
+        theirs.SheetNumber, theirs.Name = "T-001", "OLD"
+        port = Viewport(self.doc)
+        port.sheet, port.view = theirs, None
+        text = "ARYE SHEETS 1%s\nconcept 48x36 " + NEVER + " v1\n+ T-001 | TITLE | text"
+        self.assertIn("already has a sheet T-001", A.apply_sheets(text % "", dry_run=True, doc=self.doc))
+        self.assertIn("takes over the existing T-001", A.apply_sheets(text % " use-existing", dry_run=True, doc=self.doc))
+        self.assertEqual(theirs.Name, "OLD")
+        A.apply_sheets(text % " use-existing", doc=self.doc)
+        self.assertEqual((theirs.Name, len(self.doc.ours(ViewDrafting))), ("TITLE", 0))
+        self.assertIn("1 removed, 0 errors", A.apply_sheets("ARYE SHEETS 1\nconcept 48x36 v1 v2\n- T-001", doc=self.doc))
+        self.assertIn(theirs, self.doc.all)
+        self.assertFalse(theirs.entity.IsValid())
+
+    def test_a_broken_text_changes_nothing(self):
+        for text in ("hello", "ARYE SHEETS 2\nconcept 48x36 a b", "ARYE SHEETS 1\nconcept 48x36 a", "ARYE SHEETS 1\nconcept 48x36 a b\n+ A-1 | X",
+                     "ARYE SHEETS 1\nconcept 48x36 a b\n+ A-1 | X | plan | big", "ARYE SHEETS 1\nconcept 48x36 a b\n+ A-1 | X | cartoon"):
+            self.assertIn("nothing applied, 1 error", A.apply_sheets(text, doc=self.doc), text)
+        self.assertEqual(self.doc.ours(ViewSheet), [])
 
     def test_dry_run_writes_nothing(self):
         n = len(self.doc.all)

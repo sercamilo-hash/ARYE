@@ -1,5 +1,5 @@
 # Revit test kit
-A pyRevit extension with two buttons that proves the instructions of the page work in a real Revit model.
+A pyRevit extension with three buttons that proves the instructions of the page work in a real Revit model.
 
 ## When to run it
 Revit model stage, once before the first real project, and again when `apply_stage.py` changes.
@@ -12,7 +12,7 @@ From the repository folder:
 
     node tools/pyrevit/revit-test/build_kit.js kit.zip
 
-Unzip it, add the folder that contains `LotToRevit.extension` in pyRevit, Settings, Custom Extension Directories, and select Save and Reload. Open any project (it is not touched), go to the tab **Lot to Revit** and press **Run test**. It works in a new blank project. **Apply file** is for later: it applies a `changes.json` from the page to the open model, after a trial run.
+Unzip it, add the folder that contains `LotToRevit.extension` in pyRevit, Settings, Custom Extension Directories, and select Save and Reload. Open any project (it is not touched), go to the tab **Lot to Revit** and press **Run test**. It works in a new blank project. **Apply file** is for later: it applies a `changes.json` from the page to the open model, after a trial run. **Sheets** creates or updates a set from the text copied in the Sheets section of the page, also after a trial run.
 
 ## What you get
 In Downloads: a model with levels, volumes, areas, sheets and parameters of the invented project after a change, and a text report that ends with `RESULT: everything passed` or `something failed`.

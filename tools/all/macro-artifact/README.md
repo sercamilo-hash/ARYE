@@ -37,9 +37,9 @@ A stage with a point the critic marked "Blocks" asks for a written reason before
 - `page.html`: one file. It keeps your work in that browser only.
 - `changes.json`: the elements that are new, changed or removed since the last time.
 - A PDF of the zoning analysis (Zoning analysis, **Save as PDF**), 11 x 17, with every unconfirmed value marked TO VERIFY.
-- The sheets of each stage, created in Revit with number, title and view.
+- The sheets of each stage, created in Revit with number, title and view. Each stage can send its sheets alone: **Copy for Claude** gives a text of one line per sheet, only with what is new, different or removed. The `revit-sheets` skill, or the **Sheets** button in Revit, runs it with `apply_sheets`.
 - One line from Revit, such as `all: 0 created, 38 updated, 0 removed, 0 errors.` One Undo in Revit reverts it.
-- `test.js` worked if no line starts with `FAIL` and it ends with `53 passed`; `test_apply_stage.py` ends with `OK`; `test_ui.js` ends with `all passed`.
+- `test.js` worked if no line starts with `FAIL` and it ends with `54 passed`; `test_apply_stage.py` ends with `OK`; `test_ui.js` ends with `all passed`.
 
 ## Work with the lot map
 - Type an address and choose from the list, or type borough, block and lot, as three numbers with dashes. Without the city's service the list comes from the saved copy.

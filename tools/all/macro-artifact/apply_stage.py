@@ -4,6 +4,7 @@
     apply_stage(file="massing.json", stage="massing")            one stage
     apply_stage(file="changes.json", stage="all")                every approved change
     apply_stage(file="massing.json", stage="massing", dry_run=True)
+    apply_sheets(text)                                           only sheets, from the short text of the page
 
 Returns ONE short line, so the reply through an MCP costs few tokens.
 
@@ -332,6 +333,47 @@ def find_file(name, folder=None):
     return max(found, key=os.path.getmtime) if found else os.path.join(folder, name)
 
 
+def read_sheets(text):
+    """Returns (packs, use_existing, errors) from the short text of the page:
+
+    ARYE SHEETS 1 use-existing
+    concept 48x36 1y2p0ij k3j9x1
+    + A-101 | PROPOSED 1ST FLOOR PLAN | plan | 64 | L01
+    - A-100
+    """
+    packs, reuse, started = [], False, False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("ARYE SHEETS"):
+            words = line.split()
+            if words[2:3] != ["1"]:
+                return [], False, ["This text is for another version of this tool"]
+            started, reuse = True, "use-existing" in words
+        elif not started or not line:
+            continue
+        elif line.startswith("- ") and packs:
+            packs[-1]["remove"].append("%s.sheet.%s" % (packs[-1]["stage"], line[2:].strip()))
+        elif line.startswith("+ ") and packs:
+            part = [x.strip() for x in line[2:].split("|")] + ["", ""]
+            if len(part) < 5:
+                return [], False, ["Cannot read: %s" % line]
+            op = {"op": "sheet", "id": "%s.sheet.%s" % (packs[-1]["stage"], part[0]), "number": part[0], "name": part[1], "size": packs[-1]["size"], "view": part[2]}
+            if part[3]:
+                op["scale"] = int(part[3]) if part[3].isdigit() else part[3]
+            if part[4]:
+                op["level"] = "massing." + part[4]
+            packs[-1]["set"].append(op)
+        else:
+            head = line.split()
+            if len(head) != 4 or not is_stage(head[0]) or not re.match(r"[0-9]+x[0-9]+$", head[1]):
+                return [], False, ["Cannot read: %s" % line]
+            packs.append({"schema": SCHEMA, "stage": head[0], "units": "ft", "size": head[1], "base": head[2], "next": head[3], "set": [], "remove": []})
+    if not packs:
+        return [], False, ["There are no ARYE SHEETS in this text"]
+    packs, errors = read({"schema": SCHEMA, "stage": "all", "packs": packs}, "all")
+    return packs, reuse, errors
+
+
 def as_text(value):
     if isinstance(value, TEXT):
         return value
@@ -356,6 +398,7 @@ class Model(object):
         self.found = {}  # id -> [(part, element)]
         self.state = {"versions": {}, "items": {}}
         self.areas = []  # (id, Area, expected area), measured before the commit
+        self.reuse = False  # True: a sheet of the office with the same number is updated instead of refused
         for el in DB.FilteredElementCollector(doc).WherePasses(DB.ExtensibleStorage.ExtensibleStorageFilter(self.store.GUID)):
             tag = self.tag(el)
             if tag and tag[0].startswith("version."):
@@ -498,12 +541,22 @@ class Model(object):
             self.mark(area, op["id"], op, part)
             self.areas.append((op["id"], area, signed_area(op["ring"])))
 
+    def sheets_of_others(self, ops):
+        """Sheets of the model, not made by this tool, that have a number of these operations."""
+        numbers = dict((o["number"], o["id"]) for o in ops if o["op"] == "sheet")
+        out = {}
+        for s in self.DB.FilteredElementCollector(self.doc).OfClass(self.DB.ViewSheet):
+            if s.SheetNumber in numbers and all(e.Id != s.Id for _, e in self.elements(numbers[s.SheetNumber])):
+                out[s.SheetNumber] = s
+        return out
+
     def do_sheet(self, op):
         DB, doc, have = self.DB, self.doc, self.elements(op["id"])
-        for other in DB.FilteredElementCollector(doc).OfClass(DB.ViewSheet):
-            if other.SheetNumber == op["number"] and not (have and other.Id == have[0][1].Id):
-                raise ValueError("the model already has a sheet %s; rename it or leave this one out" % op["number"])
-        sheet = have[0][1] if have else DB.ViewSheet.Create(doc, self.title_block(op["size"]))
+        other = self.sheets_of_others([op]).get(op["number"])
+        if other and (have or not self.reuse or self.tag(other)):
+            raise ValueError("the model already has a sheet %s; rename it or leave this one out" % op["number"])
+        part = have[0][0] if have else "existing" if other else ""  # an existing sheet keeps its views, and is never deleted
+        sheet = have[0][1] if have else other or DB.ViewSheet.Create(doc, self.title_block(op["size"]))
         if sheet.SheetNumber != op["number"]:
             sheet.SheetNumber = op["number"]
         name = self.clean(op["name"])
@@ -512,7 +565,19 @@ class Model(object):
         old = json.loads(self.tag(sheet)[1]) if have else {}
         if have and any(old.get(k) != op.get(k) for k in ("view", "level")):
             self.delete(e for _, e in self.elements("view." + op["id"]))
-        self.mark(sheet, op["id"], op)
+        for _, view in self.elements("view." + op["id"]):  # the view stays, with what people drew on it
+            view.Name = self.view_name(op)
+            if op.get("scale"):
+                view.Scale = op["scale"]
+        if have and part != "existing" and old.get("size") != op["size"]:
+            block = self.title_block(op["size"])
+            for e in list(DB.FilteredElementCollector(doc, sheet.Id).OfCategory(DB.BuiltInCategory.OST_TitleBlocks).WhereElementIsNotElementType()):
+                if block != DB.ElementId.InvalidElementId:
+                    e.ChangeTypeId(block)
+        self.mark(sheet, op["id"], op, part)
+
+    def view_name(self, op):
+        return "ARYE %s %s" % (op["number"], self.clean(op["name"]))
 
     def clean(self, name):
         return re.sub(r"[\\:{}\[\]|;<>?`~]", " ", name).strip()  # Revit refuses these in names
@@ -527,28 +592,33 @@ class Model(object):
         return DB.ElementId.InvalidElementId  # a sheet without title block; a person loads the family
 
     def place_views(self):
-        """Puts a view on each sheet that has none yet. A plan waits for its level."""
-        DB, doc = self.DB, self.doc
+        """Puts a view on each sheet that has none yet. Returns the plans that wait for their level."""
+        DB, doc, waiting = self.DB, self.doc, []
         for key in [k for k in self.found if ".sheet." in k and not k.startswith("view.")]:
             have = self.elements(key)
             if not have or self.elements("view." + key):
                 continue
             sheet, op = have[0][1], json.loads(self.tag(have[0][1])[1])
+            if have[0][0] == "existing" and sheet.GetAllPlacedViews().Count:
+                continue
             if op["view"] in ("plan", "site"):
                 level = self.elements(op["level"]) if op.get("level") else []
                 if not level:
+                    if op.get("level"):  # a cellar has no level yet: a person places that plan
+                        waiting.append(op["number"])
                     continue
                 view = DB.ViewPlan.Create(doc, self.view_type("FloorPlan"), level[0][1].Id)
             elif op["view"] == "3d":
                 view = DB.View3D.CreateIsometric(doc, self.view_type("ThreeDimensional"))
             else:
                 view = DB.ViewDrafting.Create(doc, self.view_type("Drafting"))
-            view.Name = "ARYE %s %s" % (op["number"], self.clean(op["name"]))
+            view.Name = self.view_name(op)
             if op.get("scale"):
                 view.Scale = op["scale"]
             self.mark(view, "view." + key, "view")
             o = sheet.Outline
             DB.Viewport.Create(doc, sheet.Id, view.Id, DB.XYZ((o.Min.U + o.Max.U) / 2.0, (o.Min.V + o.Max.V) / 2.0, 0))
+        return sorted(waiting)
 
     def view_type(self, family):
         DB = self.DB
@@ -641,6 +711,10 @@ class Model(object):
                     p.Set("")
         if op["op"] == "sheet":
             self.delete(e for _, e in self.elements("view." + key))
+            if have and have[0][0] == "existing":  # it was here before: let it go, do not delete it
+                have[0][1].DeleteEntity(self.store)
+                del self.found[key]
+                return
         self.delete(e for _, e in have)
 
     def guard(self, level):
@@ -702,7 +776,9 @@ def _apply(model, result, title):
         if not errors:
             errors.extend(model.measure())
         if not errors:
-            model.place_views()
+            waiting = model.place_views()
+            if waiting:
+                result["notes"].append("the plan view of %s waits for its level; send Massing" % ", ".join(waiting))
             model.hide_all(shown)
             for stage, version in result["versions"].items():
                 model.record("version." + stage, version)
@@ -722,13 +798,41 @@ def apply_stage(file, stage, dry_run=False, folder=None, scheme=None, doc=None):
         with io.open(find_file(file, folder), encoding="utf-8") as f:
             packs, result["errors"] = read(json.load(f), stage)
         if not result["errors"]:
-            if doc is None:
-                from pyrevit import revit
-                doc = revit.doc
-            model = Model(doc, scheme)
-            result = plan(packs, model.state)
-            if result["status"] == "apply" and not dry_run:
-                _apply(model, result, "Lot to Revit: " + stage)
+            result = _run(packs, stage, dry_run, scheme, doc)
     except Exception as e:
         result["errors"] = result["errors"] or ["%s: %s" % (type(e).__name__, e)]
     return summary(stage, result, dry_run)
+
+
+def apply_sheets(text, dry_run=False, doc=None):
+    """Creates or updates sheets from the short text of the page and returns one line."""
+    result = {"status": "refused", "errors": [], "notes": []}
+    try:
+        packs, reuse, result["errors"] = read_sheets(text)
+        if not result["errors"]:
+            result = _run(packs, "sheets", dry_run, None, doc, reuse)
+    except Exception as e:
+        result["errors"] = result["errors"] or ["%s: %s" % (type(e).__name__, e)]
+    return summary("sheets", result, dry_run)
+
+
+def _run(packs, title, dry_run, scheme, doc, reuse=False):
+    if doc is None:
+        from pyrevit import revit
+        doc = revit.doc
+    model = Model(doc, scheme)
+    model.reuse = reuse
+    result = plan(packs, model.state)
+    if result["status"] != "apply":
+        return result
+    others = sorted(model.sheets_of_others(result["create"] + result["update"]))  # known before anyone says yes
+    leaving = set(model.state["items"][k]["op"].get("number") for k in result["remove"])
+    others = [n for n in others if n not in leaving]
+    if others and not reuse:
+        result["errors"].append("the model already has a sheet %s; rename it, leave it out, or copy the text again with Use sheets already in Revit" % ", ".join(others))
+        result["status"] = "refused"
+    elif others:
+        result["notes"].append("takes over the existing %s: new title, its views stay" % ", ".join(others))
+    if result["status"] == "apply" and not dry_run:
+        _apply(model, result, "Lot to Revit: " + title)
+    return result
