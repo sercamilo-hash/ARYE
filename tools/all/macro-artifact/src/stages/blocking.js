@@ -179,7 +179,7 @@ function solve(P, mix, mode) {
   const street = main.find(g => g.street), marks = street ? of(street).flatMap(u => [u.x, u.x + u.w]) : []; let c = [...b.c];
   for (const g of after) for (const r of g.runs) {
     let best = null;
-    for (const p of PRICES) { const us = follow(r, g.R, g.cut ? marks.map(g.cut.flat) : marks, p, want); if (!us) continue; const d = [...c]; us.forEach(u => d[u.k] += r.n); const off = us.slice(1).filter(u => !marks.some(m => Math.abs(m - (g.cut ? g.cut.real(u.x) : u.x)) < 0.3)).length, z = dev(d, mix) + off * 4 + (r.cl && us[0].k < 2 ? 2 : 0) + (r.cr && us[us.length - 1].k < 2 ? 2 : 0); if (!best || z < best.z - EPS) best = { z, us, d }; }
+    for (const p of PRICES) { const us = follow(r, g.R, g.cut ? marks.map(g.cut.flat) : marks, p, want); if (!us?.length) continue; const d = [...c]; us.forEach(u => d[u.k] += r.n); const off = us.slice(1).filter(u => !marks.some(m => Math.abs(m - (g.cut ? g.cut.real(u.x) : u.x)) < 0.3)).length, z = dev(d, mix) + off * 4 + (r.cl && us[0].k < 2 ? 2 : 0) + (r.cr && us[us.length - 1].k < 2 ? 2 : 0); if (!best || z < best.z - EPS) best = { z, us, d }; }
     if (best) { L.set(r, { units: best.us, left: null }); c = best.d; continue; }
     const pick = r.sets.map(s => ({ s, z: dev(c.map((x, k) => x + s[k] * r.n), mix) + extra(r, s) })).sort((a, b) => a.z - b.z)[0]; L.set(r, lay(r, pick.s)); c = c.map((x, k) => x + pick.s[k] * r.n);
   }
