@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-22T06:55Z (setup)
+Last round: 2026-12-22T14:45Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -27,3 +27,6 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L19 | A button that improves the building shows what it will change, in every stage, before changing it. | Critique round 1 | code | 1 | testing |
 | L20 | The page is criticised each time it is generated, before publishing. | User request, 2026-12-22 | skill | 1 | approved |
 | L21 | Each stage has a basic set of sheets that can be added to or reduced, and Revit creates them. | User request, 2026-12-22 | code | 1 | approved |
+| L22 | One building, one drawing. A second view with other controls confuses, and a viewer that scrolls away is not permanent. Each stage fits one screen. | User correction, 2026-12-22 | code | 1 | testing |
+| L23 | Sheets go to Revit alone, as a short text with only the changes. Code does the work and the skill only runs it. | User request, 2026-12-22 | code | 1 | testing |
+| L24 | A tool moved to a new place is tested there with a difficult case before it is delivered. Follow the lot is now tested with a slanted lot in three stages. | Delivered untested, 2026-12-22 | code | 1 | testing |
