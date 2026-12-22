@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-22T21:41Z
+Last round: 2026-12-22T22:20Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -36,3 +36,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L28 | One set of starting values does not fit every lot. Measure the options on the real lot and start from the best, and never touch a building a person already changed. | Nine lots measured, 2026-12-22 | code | 1 | testing |
 | L29 | A recommendation must say what does not work in it. The best path did not count units whose rooms do not fit. | Review of the paths, 2026-12-22 | code | 1 | testing |
 | L30 | A drawing tied to the scroll follows it with a short delay and is a pure function of its position. Direct scroll moved in 22 jumps, the damped one in about 150 small steps. | Scroll drawing, 2026-12-22 | code | 1 | testing |
+| L31 | A drawing must not state what nobody decided. The mix drawn as layers of the building read as a layout, and sizes nobody chose looked settled. Draw targets as a chart and open decisions without colour. | Critique of the drawing in the stages, 2026-12-22 | code | 1 | testing |

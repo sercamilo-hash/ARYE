@@ -458,5 +458,45 @@
   "change": "Project colours fixed in both modes, Skip above the fade, caption in a column when the screen is low.",
   "state": "done",
   "why": "Checked on desk, phone, sideways and dark"
+ },
+ {
+  "id": "C47",
+  "round": 9,
+  "critic": "page",
+  "where": "Unit mix, drawing",
+  "what": "Layers of the building read as a layout nobody proposed.",
+  "change": "One column per type, as high as its share, with the note Targets, not a layout.",
+  "state": "done",
+  "why": "Checked on desk and phone"
+ },
+ {
+  "id": "C48",
+  "round": 9,
+  "critic": "page",
+  "where": "Feasibility study, drawing",
+  "what": "The drawing showed the estimate and the strip below the drawn building.",
+  "change": "While the drawing is on, the strip says Estimate with its floors and units.",
+  "state": "done",
+  "why": "Checked on desk and phone"
+ },
+ {
+  "id": "C49",
+  "round": 9,
+  "critic": "page",
+  "where": "HPD and MIH rules, drawing",
+  "what": "Sizes nobody chose looked settled.",
+  "change": "White blocks and the note Not chosen yet until a rule is chosen.",
+  "state": "done",
+  "why": "Checked on desk and phone"
+ },
+ {
+  "id": "C50",
+  "round": 9,
+  "critic": "page",
+  "where": "All stages, drawing",
+  "what": "The first drag was lost and the animation repeated on every visit.",
+  "change": "The drag goes on in the model, the animation plays once per stage and Play repeats it.",
+  "state": "done",
+  "why": "Checked on desk and phone"
  }
 ]

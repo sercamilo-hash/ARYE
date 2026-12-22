@@ -96,7 +96,7 @@ The starting project is invented and says so. No real address, BBL, client or pr
 ## Live plan, core places and paths
 
 - `src/lib/flow.js`: `units` solves one option of Blocking fast enough to follow the pointer; `rail` measures every place of a core piece along the corridor; `rank` picks up to three; `settle` moves all pieces until nothing improves.
-- `src/lib/story.js`: the drawing of the overview. `scene(M, p)` says what each part does at scroll `p` (0 to 5, one unit per step), `paint` draws it on a canvas, `mount` ties it to the scroll. It only reads results, so a new step needs a name in `STEPS` and its moves in `scene`.
+- `src/lib/story.js`: the drawing of the project, one step per stage. `scene(M, p)` says what each part does at position `p` (0 to 9), `paint` draws it and lists the parts under the pointer, `marks` and `info` give the values of a stage, `mount` ties it to the scroll of the overview and `enter` plays it in a stage. It only reads results. A new stage needs its name in `STEPS` in the order of `process/stages.json`, its moves in `scene` and its cards in `marks` and `info`.
 - `src/lib/fit.js`: `start` measures about 50 real buildings on a lot and returns the first values of Concept. The page calls it when the lot or the zoning changes, only while nobody has changed or approved Concept. `tight` counts units whose rooms do not fit.
 - `src/lib/paths.js`: `search` calculates real buildings for each combination of plan, unit depths, building depth, dormers, tower and core. Nothing is learned: the same project gives the same network.
 - Both are generators, run in slices between frames. They use `Editor.run`, the same calculation as Concept. Never write a second, simpler calculation for a preview.
