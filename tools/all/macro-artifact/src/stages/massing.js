@@ -14,7 +14,12 @@ const box = r => { const x = r.map(p => p[0]), y = r.map(p => p[1]); return { x0
 // Distance of a point from the street line, towards the back of the lot.
 const fromStreet = b => { const e = b?.streets?.[0]; if (!e) return p => p[1]; const a = b.ring[e.edge], c = b.ring[(e.edge + 1) % b.ring.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); return p => ((c[0] - a[0]) * (p[1] - a[1]) - (c[1] - a[1]) * (p[0] - a[0])) / L };
 
+// Zoning passes every lot side with the setbacks, so the lot line can be drawn and measured here. Rectangles only.
+const withLot = v => { const q = v.setbacks.sides || [], at = n => q[n].at; return v.boundary || q.length !== 4 ? v : { ...v, boundary: { ring: [[at(3), at(0)], [at(1), at(0)], [at(1), at(2)], [at(3), at(2)]], streets: q.map((t, edge) => ({ edge, name: t.street })).filter(t => t.name) } } };
+const off = (q, r) => { const b = box(r); return q.side === 'S' ? b.y0 - q.at : q.side === 'E' ? q.at - b.x1 : q.side === 'N' ? q.at - b.y1 : b.x0 - q.at };
+
 function massing(v, i) {
+  v = withLot(v);
   const SRC = 'Zoning analysis, to verify', plan = new Map(), checks = [], add = (rule, measured, limit, ok, source) => checks.push({ rule, measured, limit, ok, source });
   // A floor laid out in Blocking wins over the first volume from Concept.
   for (const f of v.first_volume) for (let n = f.from; n <= f.to; n++) plan.set(n, { id: 'open-' + two(f.from), ring: f.ring, laid: false, gross: areaOf(f.ring) });
@@ -27,19 +32,25 @@ function massing(v, i) {
   const volume = []; for (const f of floors) { const l = volume.at(-1); if (l && l.key === f.id && l.to === f.n - 1 && JSON.stringify(l.ring) === JSON.stringify(f.ring)) { l.to = f.n; l.z1 = f.z1 } else volume.push({ key: f.id, id: volume.some(q => q.key === f.id) ? `${f.id}-from-${two(f.n)}` : f.id, from: f.n, to: f.n, ring: f.ring, z0: f.z0, z1: f.z1 }) }
   volume.forEach(q => delete q.key);
   const levels = floors.length ? [...Array(top)].map((_, k) => ({ name: 'Floor ' + two(k + 1), elevation: base0[k] })).concat({ name: 'Roof', elevation: height }) : [];
-  const gross = floors.reduce((a, f) => a + f.gross, 0), zfa = r3(gross * i.counted / 100), dist = fromStreet(v.boundary);
+  const gross = floors.reduce((a, f) => a + f.gross, 0), counted = v.first_volume[0]?.counted ?? 100, zfa = r3(gross * counted / 100), dist = fromStreet(v.boundary);
   if (!floors.length) add('A building to stack', 'No floors received', 'At least 1 floor', false, 'Concept and Blocking');
   else {
     if (gaps) add('Floors without a gap', gaps + ' missing', 'None', false, 'Measured on the volume');
-    // Floor area. The lot area is used only when the process gives it to this stage.
-    if (v.lot_area) { const lim = v.far * v.lot_area; add('Zoning floor area', `${U.n(zfa)} sf (FAR ${U.n(zfa / v.lot_area, 2)})`, `${U.n(lim)} sf (FAR ${v.far})`, zfa <= lim + 0.5, SRC) }
-    else add(`Zoning floor area against FAR ${v.far}`, `${U.n(zfa)} sf. Needs a lot of at least ${U.n(zfa / v.far)} sf`, 'Lot area does not reach this stage', null, SRC);
+    // Floor area: permitted ZFA from Zoning, percentage from Concept, so neither is typed twice.
+    if (v.setbacks.zfa) { const lim = v.setbacks.zfa; add('Zoning floor area', `${U.n(zfa)} sf (${counted}% of ${U.n(gross)} gross)`, `${U.n(lim)} sf (FAR ${v.far})`, zfa <= lim + 1, SRC + '. Percentage from Concept, an office assumption') }
+    else add(`Zoning floor area against FAR ${v.far}`, `${U.n(zfa)} sf`, 'Permitted area does not reach this stage', null, SRC);
     add('Height to the roof', U.n(height, 2) + ' ft', U.n(v.max_height, 2) + ' ft', height <= v.max_height + 1e-6, SRC);
     // Setback above the base, measured from the street wall that is actually built below it.
     const low = floors.filter(f => f.z1 <= base + 1e-6), high = floors.filter(f => f.z1 > base + 1e-6), front = f => Math.min(...f.ring.map(dist)), wall = low.length ? Math.min(...low.map(front)) : null;
     if (high.length && wall === null) add('Street wall at or below the base height', `First floor already reaches ${U.n(high[0].z1, 2)} ft`, base + ' ft', false, SRC);
-    else if (high.length) { const got = r3(Math.min(...high.map(front)) - wall); add(`Front setback above ${U.n(base, 2)} ft, floor${high.length > 1 ? 's' : ''} ${high[0].n}${high.length > 1 ? '-' + top : ''}`, U.n(got, 2) + ' ft behind the street wall', U.n(v.setbacks.upper, 2) + ' ft', got >= v.setbacks.upper - E, SRC) }
+    else if (high.length) { const got = r3(Math.min(...high.map(front)) - wall); add(`Front setback above ${U.n(base, 2)} ft on ${v.boundary?.streets[0]?.name || 'the street'}, floor${high.length > 1 ? 's' : ''} ${high[0].n}${high.length > 1 ? '-' + top : ''}`, U.n(got, 2) + ' ft behind the street wall', U.n(v.setbacks.upper, 2) + ' ft', got >= v.setbacks.upper - E, SRC) }
     else add(`Front setback above ${U.n(base, 2)} ft`, `Not needed: roof at ${U.n(height, 2)} ft`, U.n(v.setbacks.upper, 2) + ' ft', true, SRC);
+    // The other streets and the side lot lines, one by one.
+    for (const q of v.setbacks.sides || []) {
+      const all = Math.min(...floors.map(f => off(q, f.ring)));
+      if (q.street ? q.need > 0 : q.side !== 'N' && q.need > 0) add(q.street ? `Front yard on ${q.street}` : `Side yard, ${q.side === 'E' ? 'east' : 'west'}`, U.n(all, 2) + ' ft', U.n(q.need, 2) + ' ft', all >= q.need - E, SRC);
+      if (q.street && q.side !== 'S' && q.upper > 0 && high.length && low.length) { const got = r3(Math.min(...high.map(f => off(q, f.ring))) - Math.min(...low.map(f => off(q, f.ring)))); add(`Front setback above ${U.n(base, 2)} ft on ${q.street}`, U.n(got, 2) + ' ft behind the street wall', U.n(q.upper, 2) + ' ft', got >= q.upper - E, SRC) }
+    }
     if (v.boundary) {
       const depth = Math.max(...v.boundary.ring.map(dist)), yard = r3(depth - Math.max(...floors.flatMap(f => f.ring.map(dist))));
       add('Rear yard', U.n(yard, 2) + ' ft', U.n(v.setbacks.rear, 2) + ' ft', yard >= v.setbacks.rear - E, SRC);
@@ -53,7 +64,9 @@ function massing(v, i) {
     const open = floors.filter(f => !f.laid); if (open.length) add('Floors without a unit layout', open.map(f => f.n).join(', '), 'Lobby and common floors only', null, 'A person confirms what they hold');
     add('Bulkhead, parapet and mechanical space', '', '', null, 'Not modelled yet');
   }
-  return { volume, levels, checks, sum: { gross: r3(gross), zfa, height, floors: floors.length } };
+  // Cores and unit plans were sent with Concept's heights: this volume waits until both agree.
+  const hold = floors.some(f => Number.isFinite(f.height) && Math.abs(f.height - tall(f.n)) > E) ? 'its floor heights differ from Concept' : '';
+  return { volume, levels, checks, hold, sum: { gross: r3(gross), zfa, height, floors: floors.length } };
 }
 
 // Axonometric seen from the south west. Shared with the last stage. o: {width, label, units, levels, envelope, around}. Faces are neutral; unit colours only for units.
@@ -131,9 +144,8 @@ ArYe.stage('massing', {
   intro: 'Confirm the volume. The page stacks the floors, measures them against the permitted envelope and lists the Revit levels.',
   inputs: {
     heights: { label: 'Floor heights', type: 'select', options: [['concept', 'As in Concept'], ['own', 'Try others here']], value: 'concept' },
-    ground_height: { label: 'Ground floor height', unit: 'ft', type: 'number', min: 9, max: 25, step: 0.25, value: 15, show: i => i.heights === 'own' },
-    typical_height: { label: 'Typical floor height', unit: 'ft', type: 'number', min: 8.5, max: 14, step: 0.25, value: 10, show: i => i.heights === 'own' },
-    counted: { label: 'Gross area that counts as ZFA', unit: '%', type: 'number', min: 80, max: 100, step: 1, value: 95 }
+    ground_height: { label: 'Ground floor height', unit: 'ft', type: 'number', min: 9, max: 18, step: 0.25, value: 15, show: i => i.heights === 'own' },
+    typical_height: { label: 'Typical floor height', unit: 'ft', type: 'number', min: 8.5, max: 12, step: 0.25, value: 10, show: i => i.heights === 'own' }
   },
   compute: massing,
   // Level ids follow the floor number, so apply_stage.py finds the level of any unit.
@@ -148,13 +160,15 @@ ArYe.stage('massing', {
     ];
   },
   render(el, ctx) {
-    const { v, i, out } = ctx, s = out.sum;
+    const { i, out } = ctx, v = withLot(ctx.v), s = out.sum;
     if (!out.volume.length) { el.innerHTML = '<p>There are no floors to stack. Check Concept and Blocking.</p>'; return }
     const left = v.max_height - s.height;
-    el.innerHTML = `<style>.mz-two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;margin-top:18px;align-items:end}.mz-two figure{margin:0}.mz-two figcaption{font-size:14px;color:var(--soft);margin-top:10px}@media(max-width:820px){.mz-two{grid-template-columns:minmax(0,1fr)}}</style>
+    const same = out.hold ? `<div class="alert"><b>Not sent to Revit while the heights differ from Concept.</b><div class="bar"><button class="btn" data-heights>Use these heights in Concept</button></div></div>` : '';
+    el.innerHTML = same + `<style>.mz-two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;margin-top:18px;align-items:end}.mz-two figure{margin:0}.mz-two figcaption{font-size:14px;color:var(--soft);margin-top:10px}@media(max-width:820px){.mz-two{grid-template-columns:minmax(0,1fr)}}</style>
       <div class="facts"><span><b>${s.floors}</b>floors</span><span><b>${U.n(s.height, 2)} ft</b>${left >= 0 ? `to the roof, ${U.n(left, 2)} ft below the limit` : `<span class="bad">to the roof, ${U.n(-left, 2)} ft over the limit</span>`}</span><span><b>${U.n(s.zfa)} sf</b>ZFA, from ${U.n(s.gross)} sf gross</span></div>
       <div class="mz-two"><figure><div class="ax"></div><figcaption>Seen from the south west.</figcaption></figure><figure><div class="se"></div><figcaption>Section from street to rear, with the Revit levels.</figcaption></figure></div>
       <div class="legend"><span><svg width="26" height="8" style="display:inline-block;margin-right:6px" aria-hidden="true"><path d="M0 4H26" stroke="var(--blue)" stroke-width="2.5" stroke-dasharray="7 4"/></svg>${v.boundary ? 'Permitted envelope' : 'Height limits, drawn over the building footprint'}, to verify</span></div>`;
+    const give = el.querySelector('[data-heights]'); if (give) give.onclick = () => ctx.setIn({ concept: { ground_h: i.ground_height, floor_h: i.typical_height }, massing: { heights: 'concept' } }, 'Heights moved to Concept');
     const draw = () => { const a = el.querySelector('.ax'), b = el.querySelector('.se'); if (!a?.clientWidth) return; a.innerHTML = axon(out.volume, { width: a.clientWidth, label: 'Axonometric of the building', levels: out.levels, lot: v.boundary?.ring, envelope: envelopeOf(v, out.volume) }); b.innerHTML = section(v, out, b.clientWidth) };
     draw(); let w = el.clientWidth; new ResizeObserver(() => { if (el.isConnected && Math.abs(w - el.clientWidth) > 1) { w = el.clientWidth; draw() } }).observe(el);
   }

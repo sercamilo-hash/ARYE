@@ -70,8 +70,20 @@ ArYe.siteFile = {
     if (!s || s.schema !== "arye-site/1") return "This is not a lot file. Use the file written by the NYC lot reader.";
     const ring = r => Array.isArray(r) && r.length > 2 && r.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
     if (!Array.isArray(s.lots) || !s.lots.length) return "The file has no lots.";
+    if (new Set(s.lots.map(l => l.id)).size !== s.lots.length) return "Two lots in the file have the same id.";
     for (const l of s.lots) if (!ring(l.ring) || !Array.isArray(l.streets) || !(l.buildings || []).every(b => ring(b.ring) && Number.isFinite(b.height))) return `Lot ${l.id} is incomplete.`;
+    const twice = r => r.some((p, k) => { const q = r[(k + 1) % r.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01; });
+    for (const l of s.lots) {
+      if (twice(l.ring) || turn(l.ring) <= 0) return `Lot ${l.id}: its outline repeats a point or runs clockwise.`;
+      if (l.streets.some(t => !Number.isInteger(t.edge) || t.edge < 0 || t.edge >= l.ring.length)) return `Lot ${l.id}: a street is on a side the lot does not have.`;
+      for (const b of l.buildings || []) if (twice(b.ring) || turn(b.ring) <= 0 || b.height <= 0) return `Lot ${l.id}: a building has a repeated point, a clockwise outline or no height.`;
+    }
     return s.lots.some(l => l.id === s.subject) ? "" : "The file does not say which lot is the project.";
+  },
+  // Building outlines may arrive closed or clockwise. The shape is the same, so they are put in order, not refused.
+  clean(s) {
+    const tidy = r => { let q = r.filter((p, k) => { const n = r[(k + 1) % r.length]; return Math.hypot(p[0] - n[0], p[1] - n[1]) >= 0.01; }); return turn(q) < 0 ? q.reverse() : q; };
+    return Array.isArray(s?.lots) ? { ...s, lots: s.lots.map(l => ({ ...l, buildings: (l.buildings || []).map(b => Array.isArray(b?.ring) && b.ring.every(Array.isArray) ? { ...b, ring: tidy(b.ring) } : b) })) } : s;
   },
   // Turns the site so the project's main street edge runs along x, with its first corner at 0,0.
   frame(lot) {
@@ -80,6 +92,7 @@ ArYe.siteFile = {
     return { to, turn: r3(Math.atan2(s, c) * 180 / Math.PI), ring: [...lot.ring.slice(e), ...lot.ring.slice(0, e)].map(to), streets: lot.streets.map(t => ({ ...t, edge: (t.edge - e + n) % n })) };
   }
 };
+const turn = r => r.reduce((a, p, k) => { const q = r[(k + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0);
 const onMap = i => i.source === "map", typed = i => i.source === "typed", chosen = i => i.site.lots.find(l => l.id === i.pick) || i.site.lots.find(l => l.id === i.site.subject);
 let look = "3d"; // only how it is seen; not a decision
 
@@ -115,8 +128,8 @@ ArYe.stage("lot", {
       const guess = near.filter(b => b.height_source === "estimated").length;
       if (near.length) checks.push({ rule: "Heights of surrounding buildings", measured: `${near.length} buildings, ${guess} with estimated height`, limit: "", ok: null, source: i.site.note });
     }
-    const a = area(ring), told = typed(i) ? r3(i.width * i.depth) : chosen(i).recorded_area;
-    checks.push({ rule: "Lot area matches the record", measured: U.n(a, 1) + " sf", limit: told ? U.n(told, 1) + " sf, within 1%" : "No recorded area in the file", ok: told ? Math.abs(a - told) <= told * 0.01 : null, source: typed(i) ? "Width x depth" : i.site.note },
+    const a = area(ring), told = typed(i) ? 0 : chosen(i).recorded_area;
+    checks.push({ rule: "Lot area matches the record", measured: U.n(a, 1) + " sf", limit: told ? U.n(told, 1) + " sf, within 1%" : typed(i) ? "No recorded area to compare with" : "No recorded area in the file", ok: told ? Math.abs(a - told) <= told * 0.01 : null, source: typed(i) ? "Width x depth, typed here" : i.site.note },
       { rule: "Boundary matches the survey", measured: "No survey loaded", limit: "", ok: null, source: "The team confirms" },
       { rule: "District, and that the lot is not split between two", measured: district, limit: "", ok: null, source: "Zoning map, to verify" });
     return { boundary: { ring, streets }, lot_area: a, district, surroundings, checks };
@@ -167,7 +180,7 @@ ArYe.stage("lot", {
     map.onclick = e => pick(e.target.closest("[data-lot]")?.dataset.lot);
     el.querySelector("[data-lot-list]").onchange = e => { e.stopPropagation(); pick(e.target.value); };
     el.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { look = b.dataset.look; el.querySelectorAll("[data-look]").forEach(q => q.setAttribute("aria-pressed", q === b)); paint(); });
-    const open = s => { const bad = ArYe.siteFile.problem(s); if (bad) return el.querySelector("[data-err]").textContent = bad; set({ site: s, pick: s.subject }, "New block loaded"); };
+    const open = q => { const s = ArYe.siteFile.clean(q), bad = ArYe.siteFile.problem(s); if (bad) return el.querySelector("[data-err]").textContent = bad; set({ site: s, pick: s.subject }, "New block loaded"); };
     el.querySelector("[data-sample]").onclick = () => open(SAMPLE);
     el.querySelector("[type=file]").onchange = async e => { e.stopPropagation(); try { open(JSON.parse(await e.target.files[0].text())); } catch { el.querySelector("[data-err]").textContent = "The file could not be read. Use the file written by the NYC lot reader."; } };
   }

@@ -8,7 +8,7 @@ ArYe.stage("feasibility", {
     typical: num("Typical floor height, estimate", "ft", 9, 14, 0.25, 10),
     plate: num("Share of the permitted floor that is built", "%", 40, 100, 1, 85),
     counted: num("Gross area that counts as ZFA", "%", 80, 100, 1, 95),
-    net: num("Gross area inside units", "%", 60, 90, 1, 80)
+    net: num("Gross area inside units", "%", 50, 90, 1, 64)
   },
   compute(v, i) {
     const s = v.setbacks, eps = 1e-6, k = i.plate / 100 * i.counted / 100, top = n => i.ground + (n - 1) * i.typical;

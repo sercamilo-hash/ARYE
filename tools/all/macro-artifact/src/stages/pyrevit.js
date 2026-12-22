@@ -11,7 +11,7 @@ const rectIn = (f, r) => {
 const KNOWN = {
   lot: { puts: 'Property lines and existing buildings' }, zoning: { after: ['lot'], puts: 'Setback lines and zoning values' }, rules: { puts: 'Rule values' }, feasibility: { puts: 'Target values' },
   concept: { after: ['lot'], puts: 'Cores, corridor and first volume' }, mix: { puts: 'Target share of each unit type' }, massing: { after: ['concept'], puts: 'Levels and final volume; hides the first volume' },
-  blocking: { after: ['massing'], puts: 'One area per unit on each floor' }, pyrevit: { after: ['massing', 'blocking'], puts: 'Totals for the title sheet' }
+  blocking: { after: ['massing'], puts: 'One area per unit and service room on each floor' }, pyrevit: { after: ['massing', 'blocking'], puts: 'Totals for the title sheet' }
 };
 // Page order, except that a stage waits until everything it needs is placed.
 const order = () => {
@@ -43,6 +43,9 @@ ArYe.stage('pyrevit', {
         add('Every unit floor has a level', lost.length ? lost.map(f => `${f.from}-${f.to}`).join(', ') + ' without level' : `${v.units.floors.length} floor types`, `Floors 1-${floors}`, !lost.length);
         let bad = 0; for (const { f, u } of all) for (let n = f.from; n <= f.to; n++) { const q = volumeAt(n); if (!q || !rectIn(u, q.ring)) bad++ }
         add('Every unit inside the volume of its floor', quantity(bad, 'unit') + ' outside', 'None', !bad);
+        const lane = v.units.corridor, rooms = v.units.rooms || [], levels = Array.from({ length: floors }, (_, k) => k + 1);
+        if (lane) { const cut = levels.filter(n => { const q = volumeAt(n); return !q || !rectIn(lane, q.ring) }); add('Corridor inside the volume on every floor', cut.length ? `Cut on floor${cut.length > 1 ? 's' : ''} ${cut.join(', ')}` : quantity(floors, 'floor') + ' compared', 'All inside', !cut.length) }
+        if (rooms.length) { const out2 = rooms.filter(r => { for (let n = r.from; n <= r.to; n++) { const q = volumeAt(n); if (!q || !rectIn(r, q.ring)) return true } return false }); add('Service rooms inside the volume of their floors', quantity(out2.length, 'room') + ' outside', 'None', !out2.length) }
         const n = all.reduce((a, { f }) => a + f.to - f.from + 1, 0); add('Unit total matches the units to draw', `${n} drawn, ${v.units.totals.all} in the total`, 'Equal', n === v.units.totals.all);
       }
     }

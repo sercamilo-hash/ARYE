@@ -23,6 +23,8 @@ ArYe.stage("blocking", {
 
 `ok` is `true`, `false` or `null` (not measured). Never report `true` for something the code did not measure. If no solution exists, still return every value and add a failing check that names the rule that prevents it. Never relax a rule silently.
 
+A result may also return `hold: "reason"`: the stage can be approved, but it and the stages that need it stay out of the Revit file until the reason is solved. `ctx.setIn({ concept: {..}, massing: {..} }, "message")` changes inputs of several stages in one step.
+
 ## Values (feet, square feet; x east, y north; rings counter-clockwise, not closed)
 
 | Value | Shape |
@@ -31,14 +33,14 @@ ArYe.stage("blocking", {
 | surroundings | `{buildings:[{id,lot,ring,height,height_source}], turn}` around the lot, same local axes; turn = degrees from true orientation |
 | lot_area, far, max_height, target_area, unit_estimate, floor_estimate | number |
 | district, program | string; program is `"MIH"`, `"UAP"` or `"Market"` |
-| setbacks | `{front, rear, side, base_height, upper, floor_plate:{base, upper}}` (upper = extra front setback above base_height; floor_plate = largest floor the yards allow, sf, because Feasibility does not read the boundary) |
+| setbacks | `{front, rear, side, base_height, upper, floor_plate:{base, upper}}` (upper = extra front setback above base_height; floor_plate = largest floor the yards allow, sf, because Feasibility does not read the boundary). Also `zfa` (permitted, sf) and `sides`: `[{side:"S"\|"E"\|"N"\|"W", at, street, need, upper}]`, every side of a rectangular lot with its lot line, yard and upper setback, so Massing measures them all. Empty when the lot is not a rectangle |
 | unit_sizes | `{studio:{min,max}, br1:{..}, br2:{..}, br3:{..}}` net sf |
 | min_frontage | `{studio, br1, br2, br3}` |
-| footprint | `{ring, corridor:{x,y,w,d}, strips:[{id,x,y,w,d,facade:"S"\|"N"\|"E"\|"W"}]}`; strips are the space left for units. Also `plates` (ring, height and strips of each floor group) and `open` (sides with windows), used by Blocking |
-| cores | `[{id,x,y,w,d,stairs,lifts}]` |
-| first_volume | `[{from,to,ring}]` floors inclusive |
-| unit_mix | `{studio, br1, br2, br3}` percent, total 100 |
-| units | `{floors:[{type_id,from,to,units:[{id,type,x,y,w,d,net,front,facade,door:[x,y]}]}], totals:{studio,br1,br2,br3,all}}` |
+| footprint | `{ring, corridor:{x,y,w,d}, strips:[{id,x,y,w,d,facade:"S"\|"N"\|"E"\|"W"}]}`; strips are the space left for units. Also `plates` (ring, height and strips of each floor group) `open` (sides with windows: open space or a street) and `rooms` (`[{id,name,x,y,w,d,from,to}]`, service and ground floor rooms), used by Blocking |
+| cores | `[{id,x,y,w,d,stairs,lifts,stair,lift}]`; `stair` and `lift` are the rectangles of each part inside the core. Distances are measured to them |
+| first_volume | `[{from,to,ring,counted}]` floors inclusive; `counted` = share of gross that counts as ZFA, typed only in Concept |
+| unit_mix | `{studio, br1, br2, br3}` percent, total 100, and `estimate: {mix, feasibility, net}` to compare with the real count |
+| units | `{floors:[{type_id,from,to,units:[{id,type,x,y,w,d,net,front,facade,door:[x,y]}]}], totals:{studio,br1,br2,br3,all}, corridor, rooms}` |
 | typical_floors | `[{id,from,to,ring,height,gross}]` |
 | volume | `[{id,from,to,ring,z0,z1}]` |
 | levels | `[{name,elevation}]` including roof |
@@ -70,6 +72,7 @@ The result goes to Revit through an MCP, stage by stage. To spend few tokens, th
 
 - One stage: `{schema, stage, units, base, next, set, remove}`. Everything approved at once: `{schema, stage:"all", packs:[the same objects in stage order]}`. `apply_stage.py` must accept both.
 - `base` is the version the model must have for that stage; `next` is the version afterwards. pyRevit stores `next` in the model and REFUSES a file whose `base` differs, with one clear line. Version of a stage never sent: the hash of an empty object (`Engine.hash({})`). Applying the same file twice reports "already applied" and changes nothing.
+- "Mark as applied" records the file that was saved, not what the page shows at that moment (`Engine.made`, `Engine.mark`). The page keeps the last six versions of each stage, so the refusal line from Revit is enough to continue (`Engine.follow`).
 - When someone returns to an earlier stage, only the differences travel. Nothing is ever deleted that this tool did not create.
 - Every operation can be written as one plain sentence (`Engine.readable`), so give elements names an architect recognises.
 

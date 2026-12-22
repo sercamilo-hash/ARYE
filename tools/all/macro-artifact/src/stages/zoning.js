@@ -1,6 +1,12 @@
 const NO = "ZR section missing";
 const num = (label, unit, min, max, step, value) => ({ label, unit, type: "number", min, max, step, value });
 
+const sidesOf = ({ ring, streets }, s) => {
+  const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]), at = [Math.min(...ys), Math.max(...xs), Math.max(...ys), Math.min(...xs)], w = at[1] - at[3], d = at[2] - at[0];
+  if (ring.length !== 4 || Math.abs(ArYe.site.area(ring) - w * d) > 1) return []; // only rectangles are solved today
+  return ["S", "E", "N", "W"].map((side, n) => { const t = streets.find(q => q.edge === n); return { side, at: at[n], street: t ? t.name : "", need: t ? s.front : n === 2 ? s.rear : s.side, upper: t ? s.upper : 0 }; });
+};
+
 ArYe.stage("zoning", {
   intro: "Type the values from the team's reviewed analysis. This stage draws them and checks that they agree. It does not redo the analysis.",
   inputs: {
@@ -24,6 +30,9 @@ ArYe.stage("zoning", {
     const low = buildable(v.boundary, s, false), high = buildable(v.boundary, s, true), zfa = r3(i.far * v.lot_area), src = `Team analysis ${i.version || "(no version)"}, to verify`, tall = i.max_height > i.base_height;
     // Largest floor the yards allow, in sf. The feasibility stage does not read the boundary, so it gets this from here.
     s.floor_plate = { base: low ? area(low) : 0, upper: high ? area(high) : 0 };
+    // Permitted ZFA and every lot side, so Concept and Massing measure each street, not only the first one. need = yard on that side.
+    s.zfa = zfa;
+    s.sides = sidesOf(v.boundary, s);
     const lost = [!i.version.trim() && "version", !i.reviewer.trim() && "reviewer", !i.zr.trim() && "ZR sections"].filter(Boolean);
     return {
       far: i.far, max_height: i.max_height, setbacks: s, program: i.program,

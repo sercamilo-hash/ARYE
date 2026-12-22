@@ -6,6 +6,7 @@ Every stage. Approve the stages in order on the page; only approved stages go to
 
 ## What it needs
 - To build and test: Python 3.9 or later, and Node 18 or later. Nothing to install.
+- Optional, only for the browser test `test_ui.js`: Playwright. Install it once with `npm install playwright` and `npx playwright install chromium`.
 - To start a real project: the lot file written by `tools/lot/nyc-lot`, kept outside this repository. Without it the page opens with an invented block.
 - To apply changes: Revit 2026 with pyRevit, and an MCP tool that calls `apply_stage` from `apply_stage.py`. That tool is not in this repository yet.
 - Units: feet and square feet.
@@ -15,37 +16,42 @@ From the repository folder:
 
     python3 tools/all/macro-artifact/build.py page.html
     node tools/all/macro-artifact/test.js
-    node tools/all/macro-artifact/test_ui.js page.html     (needs Playwright; uses the page on a phone and a computer)
     python3 -B tools/all/macro-artifact/test_apply_stage.py
+
+Optional, with Playwright installed. It uses the page as a person would, on a phone and on a computer:
+
+    node tools/all/macro-artifact/test_ui.js page.html
 
 Open `page.html` in a browser. Then, for each round of changes:
 
 1. Decide and approve. If an earlier value changes, the stages that use it say "Review again".
 2. Open **Changes for Revit**, choose the stages and select **Download file**.
 3. Select **Copy instruction** and give it to Claude. It does a dry run and asks before applying.
-4. When Revit confirms, select **Mark as applied in Revit**. The next file then has only the differences.
+4. When Revit confirms, select **Mark as applied in Revit**. The mark records the file you saved, even if you changed something afterwards. The next file then has only the differences.
+
+A stage with a point the critic marked "Blocks" asks for a written reason before it can be approved.
 
 ## What you get
 - `page.html`: one file. It keeps your work in that browser only.
 - `changes.json`: the elements that are new, changed or removed since the last time.
 - One line from Revit, such as `all: 0 created, 38 updated, 0 removed, 0 errors.` One Undo in Revit reverts it.
-- The tests worked if they end with `15 passed` and `OK`.
+- `test.js` worked if no line starts with `FAIL` and it ends with `34 passed`; `test_apply_stage.py` ends with `OK`; `test_ui.js` ends with `all passed`.
 
 ## If it fails
 - "Missing module": a stage in `process/stages.json` has no file in `src/stages/`.
-- "the file follows version ... the model has ...": the file was made for another state of the model. If the last file was applied but not marked, mark it and download again. If it was marked but not applied, select **The last file was not applied** in Changes for Revit and download again.
+- "the file follows version ... the model has ...": the file was made for another state of the model. In **Changes for Revit**, paste that line under "Does Revit refuse the file?" and select **Match the model**, then download again. It shows up to five stages at a time, so repeat it if Revit names more. If the page says it did not make that version, use a new model.
 - New or empty Revit model: select **Send everything to a new model** in Changes for Revit.
 - "Could not draw" or "Stage could not be calculated": read the failing check; it names the value to change.
 
 ## Tested
 On 2026-12-22, with the invented project:
-- The three commands above, and 800 random sets of inputs with no calculation error.
-- In a browser at 1280 and 390 px, light and dark: every stage, changes in early stages, approval, download, mark as applied, one change and a second download with only the differences.
+- The four commands above, and 600 random sets of inputs with no calculation error. Each measured limit has a case that breaks it.
+- In a browser (Chromium only) at 1280 and 390 px: every stage, changes in early stages, approval, download, mark as applied, a refused file and how to continue, two tabs, and the keyboard.
 - The downloaded files through `apply_stage.py` against a small imitation of Revit.
 
 NOT tested:
 - `apply_stage.py` has not run inside Revit, and the call through an MCP does not exist yet. Try it first on a copy of a model.
-- Lots that are not rectangles are not solved; the page shows a failing check.
+- Lots that are not rectangles are not solved; the page shows a failing check. On a corner lot the building steps back only from the main street; the other street shows a failing check.
 - Code values (FAR, heights, unit sizes, egress) are not verified against their sources.
 
 Units arrive in Revit as areas, and buildings and cores as masses. Walls, floors and rooms are not created.
