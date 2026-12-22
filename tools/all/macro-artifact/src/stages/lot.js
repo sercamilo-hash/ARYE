@@ -105,9 +105,12 @@ ArYe.siteFile = {
     return s.lots.some(l => l.id === s.subject) ? "" : "The file does not say which lot is the project.";
   },
   // Building outlines may arrive closed or clockwise. The shape is the same, so they are put in order, not refused.
+  // City data also has buildings with no height or no area: they are left out, and never stop a lot from loading.
   clean(s) {
     const tidy = r => { let q = r.filter((p, k) => { const n = r[(k + 1) % r.length]; return Math.hypot(p[0] - n[0], p[1] - n[1]) >= 0.01; }); return turn(q) < 0 ? q.reverse() : q; };
-    return Array.isArray(s?.lots) ? { ...s, lots: s.lots.map(l => ({ ...l, buildings: (l.buildings || []).map(b => Array.isArray(b?.ring) && b.ring.every(Array.isArray) ? { ...b, ring: tidy(b.ring) } : b) })) } : s;
+    if (!Array.isArray(s?.lots)) return s; let left = 0; const shape = r => Array.isArray(r) && r.every(Array.isArray), good = b => { if (!shape(b?.ring)) return true; const ok = b.ring.length > 2 && area(b.ring) > 1 && b.height > 0; if (!ok) left++; return ok; };
+    const lots = s.lots.filter(l => l.id === s.subject || !shape(l?.ring) || area(l.ring) > 1).map(l => ({ ...l, ...(l.id !== s.subject && shape(l.ring) && Array.isArray(l.streets) && !l.streets.length ? { ring: tidy(l.ring) } : {}), buildings: (l.buildings || []).map(b => shape(b?.ring) ? { ...b, ring: tidy(b.ring) } : b).filter(good) }));
+    return { ...s, lots, ...(left ? { left } : {}) };
   },
   // Turns the site so the project's main street edge runs along x, with its first corner at 0,0.
   frame(lot) {
@@ -184,7 +187,7 @@ ArYe.stage("lot", {
     const site = i.site, lot = chosen(i), n = out.surroundings.buildings.length;
     el.innerHTML = `<div data-city></div><div style="margin-top:26px">${big}</div><div class="bar"><button class="btn" data-look="3d" aria-pressed="${look === "3d"}">3D</button><button class="btn" data-look="plan" aria-pressed="${look === "plan"}">Plan</button><label>Project lot <select data-lot-list class="btn">${site.lots.map(l => `<option value="${U.esc(l.id)}"${l === lot ? " selected" : ""}>${U.esc(l.name)}, ${U.n(area(l.ring))} sf</option>`).join("")}</select></label></div>
       <div data-map style="margin-top:12px;border:1px solid var(--line);overflow:hidden"></div>
-      <div class="legend"><span><i style="background:var(--bg);border:2px solid var(--unit)"></i>Project lot</span><span><i style="background:var(--mass2)"></i>Goes to Revit: ${n} building${n === 1 ? "" : "s"}</span><span><i style="background:var(--fill);border:1px solid var(--soft)"></i>Too far, left out</span></div>
+      <div class="legend"><span><i style="background:var(--bg);border:2px solid var(--unit)"></i>Project lot</span><span><i style="background:var(--mass2)"></i>Goes to Revit: ${n} building${n === 1 ? "" : "s"}</span><span><i style="background:var(--fill);border:1px solid var(--soft)"></i>Too far, left out</span></div>${site.left ? `<p class="note">${site.left} neighboring building${site.left > 1 ? "s have" : " has"} no height or outline in the city data, so ${site.left > 1 ? "they are" : "it is"} not drawn.</p>` : ""}
       <p class="note">Tap a neighbor to choose it instead. ${U.esc(site.label)}: ${U.esc(site.note)}.</p>
       <details><summary>Load a lot file, or the sample</summary><p>For a file written by the NYC lot reader. The file stays in this page.</p><div class="bar"><input type="file" accept=".json,application/json" aria-label="Lot file"><button class="btn" data-sample>Use the sample block</button></div><p class="bad" role="alert" data-err></p></details>`;
     const near = new Set(out.surroundings.buildings.map(b => b.id)), map = el.querySelector("[data-map]");
@@ -207,7 +210,7 @@ ArYe.stage("lot", {
     map.onclick = e => pick(e.target.closest("[data-lot]")?.dataset.lot);
     el.querySelector("[data-lot-list]").onchange = e => { e.stopPropagation(); pick(e.target.value); };
     el.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { look = b.dataset.look; el.querySelectorAll("[data-look]").forEach(q => q.setAttribute("aria-pressed", q === b)); paint(); });
-    const open = q => { const s = ArYe.siteFile.clean(q), bad = ArYe.siteFile.problem(s); if (bad) return el.querySelector("[data-err]").textContent = bad; set({ site: s, pick: s.subject }, "New block loaded"); };
+    const open = q => { const s = ArYe.siteFile.clean(q), bad = ArYe.siteFile.problem(s); if (bad) { el.querySelector("[data-err]").textContent = bad; return bad; } set({ site: s, pick: s.subject }, `Project lot: ${s.lots.find(l => l.id === s.subject)?.name || "new block"}`); };
     current = () => i.pick; takeSite = open;
     const slot = el.querySelector("[data-city]"); slot.parentNode.classList.add("waits"); if (city) { slot.append(city); refresh?.(); } else { slot.append(city = document.createElement("div")); refresh = CityMap.open(city, { chosen: () => current(), use: s => takeSite(s), ask: q => document.dispatchEvent(new CustomEvent("arye-ask", { detail: q })) }); }
     el.querySelector("[data-sample]").onclick = () => open(SAMPLE);
