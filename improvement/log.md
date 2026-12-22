@@ -22,3 +22,8 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L14 | Projects differ, so a stage is one data entry and one file that can be added without touching the rest. | User request, 2026-12-22 | skill | 1 | approved |
 | L15 | The office name is written in capitals, with a vertical bar between AR and YE. | User correction, 2026-12-22 | person | 1 | approved |
 | L16 | Text on screen was too long and the main button broke on a phone. Explanations open on hover or tap, and the page is tested as a person uses it on a phone. | User correction, 2026-12-22 | code | 1 | approved |
+| L17 | A window at a side gap is legal only at 20 ft; a smaller gap is extra light. A generator must not count it for a room. | Critique round 1, ZR 23-372 | code | 1 | testing |
+| L18 | A minimum stated as an average must not be applied unit by unit. | Critique round 1, ZR 27-16 | person | 1 | proposed |
+| L19 | A button that improves the building shows what it will change, in every stage, before changing it. | Critique round 1 | code | 1 | testing |
+| L20 | The page is criticised each time it is generated, before publishing. | User request, 2026-12-22 | skill | 1 | approved |
+| L21 | Each stage has a basic set of sheets that can be added to or reduced, and Revit creates them. | User request, 2026-12-22 | code | 1 | approved |

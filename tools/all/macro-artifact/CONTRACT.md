@@ -58,15 +58,18 @@ The result goes to Revit through an MCP, stage by stage. To spend few tokens, th
 | line | `style` (`property`, `setback`, `corridor`), `ring` or `pts` |
 | mass | `name`, `ring`, `z0`, `z1` |
 | area | `floors:[from,to]`, `ring`, `name`, `type` |
+| sheet | `number`, `name`, `size`, `view` (`plan`, `site`, `section`, `elevation`, `3d`, `table`, `map`, `text`); for plans `scale` and `level` |
 | param | `target` (`project` or an id), `name`, `value` |
 | hide | `target` (an id, or a prefix ending in `*`) |
 
-- Concept owns the floor heights. They reach Massing through `typical_floors.height`; Massing can try others, and then a check fails.
+- Feasibility owns the floor heights (`floor_heights`: `ground`, `typical`). No other stage asks for them.
 - `id` is `<stage>.<thing>`, unique, stable, and never a counter that shifts when something is inserted.
 - Coordinates are rounded to 0.001 ft. All lengths in feet, areas in square feet.
 - `needs: ["massing"]` marks an operation that must wait for another stage (areas need levels).
 - When a later stage supersedes something (final volume over first volume), use `hide` on it.
 - Do not repeat what an earlier stage already sent.
+
+- Sheets come from `src/lib/sheets.js`, not from the modules: the basic set of each stage, plus what the person adds or leaves out. A sheet number belongs to one stage only. Revit places a plan on its sheet when the level exists; sections and elevations get an empty view because a person places the cut.
 
 ### Files and versions (built by the shell)
 
@@ -77,7 +80,7 @@ The result goes to Revit through an MCP, stage by stage. To spend few tokens, th
 - Every operation can be written as one plain sentence (`Engine.readable`), so give elements names an architect recognises.
 
 ## Style
-Office language: English. Use the CSS variables and classes in `src/shell.html`; add no fonts, colours, libraries or network calls. `U.esc(text)`, `U.n(number)`, `U.plan(items, opts)` are shared helpers; read them in the shell. Colour always means the same: `--blue` where you are or act, or a limit line; `--green` approved or passes; `--red` (orange) changed, fails or review again; `--studio`, `--br1`, `--br2`, `--br3`, `--core` only for those things; `--mass1`, `--mass2` for building volumes. Never colour alone: add a word. Prefer a drawing to a paragraph and a comparison to a table. The shell already shows inputs, checks, critique, approval and Revit instructions, so a module draws only its result and does not repeat them. Shared classes: `.facts` (large figures), `.cards` with `.card` and `.card.on` (options to choose), `h3.sub` (heading inside a result), `.legend`, `.note`. Say "unit", not "home". SVG text must stay at least 12px on a 390px screen. The page never scrolls sideways.
+Office language: English. Use the CSS variables and classes in `src/shell.html`; add no fonts, colours, libraries or network calls. `U.esc(text)`, `U.n(number)`, `U.plan(items, opts)` are shared helpers; read them in the shell. Drawings are black lines on white. Colour is only for unit types (`--studio`, `--br1`, `--br2`, `--br3`), the lot line and a failing check. Never colour alone: add a word. Prefer a drawing to a paragraph and a comparison to a table. The shell already shows inputs, checks, critique, approval and Revit instructions, so a module draws only its result and does not repeat them. Shared classes: `.facts` (large figures), `.cards` with `.card` and `.card.on` (options to choose), `h3.sub` (heading inside a result), `.legend`, `.note`. Say "unit", not "home". SVG text must stay at least 12px on a 390px screen. The page never scrolls sideways.
 
 ## Data
 The starting project is invented and says so. No real address, BBL, client or project. Every code value shown carries its source and "to verify" until a person approves it.

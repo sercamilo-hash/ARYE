@@ -269,6 +269,27 @@ class ViewPlan(View):
     pass
 
 
+class ViewSheet(View):
+    SheetNumber, ViewType = "", "DrawingSheet"
+    Outline = property(lambda s: Bag(Min=Bag(U=0.0, V=0.0), Max=Bag(U=1.4, V=0.9)))
+
+
+class ViewDrafting(View):
+    ViewType = "Drafting"
+
+
+class View3D(View):
+    ViewType = "3D"
+
+
+class Viewport(Element):
+    pass
+
+
+class ViewFamilyType(Element):
+    ViewFamily = None
+
+
 class DirectShape(Element):
     def SetShape(self, s):
         self.shape = s
@@ -293,6 +314,8 @@ class Doc(object):
         self.all, self.last, self.open, self.bound, self.shape_ring = [], 0, False, {}, None
         self.ProjectInformation = Element(self)
         self.view = View(self)
+        for f in ("FloorPlan", "ThreeDimensional", "Drafting"):
+            ViewFamilyType(self).ViewFamily = f
         scheme = AreaScheme(self)
         scheme.Name = "Rentable"
         self.ParameterBindings = Bag(ForwardIterator=lambda: Bag(MoveNext=lambda: False), Insert=lambda d, *_: self.bound.__setitem__(d, 1))
@@ -346,6 +369,9 @@ def fake_api():
         def WherePasses(self, _):
             return [e for e in self.items if e.entity.IsValid()]
 
+        def OfCategory(self, _):
+            return Bag(WhereElementIsElementType=lambda: [])
+
         def OfClass(self, k):
             return [e for e in self.items if isinstance(e, k)]
 
@@ -382,6 +408,18 @@ def fake_api():
         e.ViewType, e.GenLevel, e.AreaScheme, e.LevelId = "AreaPlan", doc.GetElement(level_id), Bag(Id=scheme), level_id
         return e
 
+    def on_level(doc, kind, level_id):
+        e = ViewPlan(doc)
+        e.LevelId, e.kind = level_id, kind
+        return e
+
+    def viewport(doc, sheet, view, at):
+        e = Viewport(doc)
+        e.LevelId, e.view, e.sheet = sheet, view, sheet  # goes away with its sheet
+        return e
+
+    ViewSheet.Create, ViewDrafting.Create, View3D.CreateIsometric = staticmethod(lambda d, b: ViewSheet(d)), staticmethod(lambda d, k: ViewDrafting(d)), staticmethod(lambda d, k: View3D(d))
+    ViewPlan.Create, Viewport.Create, Id.InvalidElementId = staticmethod(on_level), staticmethod(viewport), Id(-1)
     Level.Create, ViewPlan.CreateAreaPlan = staticmethod(new_level), staticmethod(area_plan)
     DirectShape.CreateElement, DataStorage.Create = staticmethod(lambda doc, c: DirectShape(doc)), staticmethod(DataStorage)
     made = {}
@@ -401,7 +439,7 @@ def fake_api():
             return n
     DB = types.ModuleType("DB")
     DB.ExtensibleStorage = Bag(Schema=Bag(Lookup=made.get), SchemaBuilder=Builder, AccessLevel=Names(), Entity=Entity, DataStorage=DataStorage, ExtensibleStorageFilter=lambda g: g)
-    DB.__dict__.update(FilteredElementCollector=Collector, Transaction=Transaction, ElementId=Id, Level=Level, View=View, ViewPlan=ViewPlan, AreaScheme=AreaScheme,
+    DB.__dict__.update(FilteredElementCollector=Collector, Transaction=Transaction, ElementId=Id, Level=Level, View=View, ViewPlan=ViewPlan, ViewSheet=ViewSheet, ViewDrafting=ViewDrafting, View3D=View3D, Viewport=Viewport, ViewFamilyType=ViewFamilyType, ViewFamily=Names(), AreaScheme=AreaScheme,
                        DirectShape=DirectShape, CurveElement=CurveElement, TextNote=Bag, Dimension=Bag, FilledRegion=Bag, XYZ=Vec, UV=lambda x, y: (x, y), CurveLoop=lambda: Bag(Append=lambda x: 0), GeometryObject=object,
                        Line=Bag(CreateBound=lambda a, b: (a, b)), Plane=Bag(CreateByNormalAndOrigin=lambda *a: 0), SketchPlane=Bag(Create=lambda *a: 0),
                        GeometryCreationUtilities=Bag(CreateExtrusionGeometry=lambda loops, d, h: h), IFailuresPreprocessor=object, FailureSeverity=Names(), FailureProcessingResult=Names(),
@@ -453,6 +491,22 @@ class Imitation(unittest.TestCase):
         line = self.send(everything(pack("massing", [level(2, 14)], "v1", "v2"), pack("blocking", [area("1", ring=[[0, 0], [20, 0], [20, 28], [0, 28]])], "v1", "v2")))
         self.assertEqual(line, "all: 0 created, 2 updated, 0 removed, 0 errors.")
         self.assertEqual(before, {e.entity.data["Id"] + e.entity.data["Part"]: e.Id for e in self.doc.ours((Level, Area))})
+
+    def test_sheets_get_their_view_when_the_level_arrives(self):
+        plan = {"op": "sheet", "id": "concept.sheet.A-101", "number": "A-101", "name": "FIRST FLOOR", "size": "48x36", "view": "plan", "scale": 64, "level": "massing.L01"}
+        table = {"op": "sheet", "id": "concept.sheet.T-001", "number": "T-001", "name": "TITLE", "size": "48x36", "view": "text"}
+        self.assertEqual(self.send(pack("concept", [plan, table])), "concept: 2 created, 0 updated, 0 removed, 0 errors.")
+        self.assertEqual([len(self.doc.ours(k)) for k in (ViewSheet, ViewDrafting, ViewPlan)], [2, 1, 0])
+        self.send(pack("massing", LEVELS))
+        views = self.doc.ours(ViewPlan)
+        self.assertEqual([(v.Name, v.Scale) for v in views], [("ARYE A-101 FIRST FLOOR", 64)])
+        self.send(pack("concept", [], "v1", "v2", ["concept.sheet.A-101"]))
+        self.assertEqual([len(self.doc.ours(k)) for k in (ViewSheet, ViewPlan)], [1, 0])
+
+    def test_a_sheet_number_of_someone_else_is_respected(self):
+        ViewSheet(self.doc).SheetNumber = "T-001"
+        op = {"op": "sheet", "id": "concept.sheet.T-001", "number": "T-001", "name": "TITLE", "size": "48x36", "view": "text"}
+        self.assertIn("already has a sheet T-001", self.send(pack("concept", [op])))
 
     def test_dry_run_writes_nothing(self):
         n = len(self.doc.all)

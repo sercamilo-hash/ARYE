@@ -1,7 +1,7 @@
 // Blocking: fills every strip with units. Deterministic search, no random numbers.
 // 1. Each strip is cut by locked units into runs. 2. Every set of units that fills a run exactly is listed.
 // 3. A beam search picks the sets that together come closest to the mix. 4. Units are ordered and walls placed.
-const T = ["studio", "br1", "br2", "br3"], SHORT = { studio: "Studio", br1: "1 bed", br2: "2 bed", br3: "3 bed" }, BEDS = { studio: 0, br1: 1, br2: 2, br3: 3 };
+const T = ["studio", "br1", "br2", "br3"], SHORT = { studio: "Stu", br1: "1BR", br2: "2BR", br3: "3BR" }, BEDS = { studio: 0, br1: 1, br2: 2, br3: 3 };
 const EXT = 1, COR = 0.5, PARTY = 2 / 3, HALF = PARTY / 2, CORE = 0.5, EPS = 1e-6, GRID = 0.5, SHALLOW = 14;
 const OPTIONS = {
   mix: ["Closest to the mix", "Gets as near as possible to the target percentages."],
@@ -75,16 +75,18 @@ function readLocks(text) {
 }
 
 function setup(v, i) {
-  const F = v.footprint, plates = F.plates || [{ id: "T1", from: 1, to: 1, height: 10, ring: F.ring, strips: F.strips }], groups = [], locks = readLocks(i.locks), lost = [];
-  for (const p of plates) for (const s of p.strips) {
+  const F = v.footprint, plates = F.plates || [{ id: "T1", from: 1, to: 1, height: 10, ring: F.ring, box: F.box, strips: F.strips }], groups = [], locks = readLocks(i.locks), lost = [];
+  // A wing strip runs along y. It is laid out as if it ran along x, and turned back when the units are ready.
+  for (const p of plates) for (const s0 of p.strips) {
+    const s = s0.turn ? { ...s0, x: s0.y, y: s0.x, w: s0.d, d: s0.w, facade: s0.facade === "W" ? "S" : "N" } : s0;
     const key = [s.id, s.x, s.y, s.w, s.d].join("|"); let g = groups.find(q => q.key === key);
-    const x0 = p.ring[0][0], x1 = p.ring[1][0];
+    const x0 = s.turn ? -1e9 : p.box.x0, x1 = s.turn ? (s.end ? s.x + s.w : 1e9) : p.box.x1;
     if (!g) groups.push(g = { key, strip: s, x0, x1, plates: [], n: 0, dn: s.d - EXT - COR });
     g.plates.push(p.id); g.n += p.to - p.from + 1;
   }
   const near = (a, b) => Math.abs(a - b) < 0.01, want = T.indexOf(i.corners);
   for (const g of groups) {
-    g.R = ranges(g.dn, v.unit_sizes, v.min_frontage); g.S = g.strip.facade === "S"; g.fixed = [];
+    g.R = ranges(g.dn, v.unit_sizes, v.min_frontage); g.S = g.strip.facade === "S"; g.street = g.S && !g.strip.turn; g.fixed = [];
     for (const l of locks.good.filter(l => l.strip === g.strip.id && g.plates.includes(l.group)).sort((a, b) => a.x - b.x)) {
       const x = g.strip.x + l.x, prev = g.fixed[g.fixed.length - 1];
       if (x < g.strip.x - 0.01 || x + l.w > g.strip.x + g.strip.w + 0.01 || (prev && x < prev.x + prev.w - 0.01)) { l.used = true; lost.push(l); continue; }
@@ -92,15 +94,15 @@ function setup(v, i) {
     }
     g.runs = []; let a = g.strip.x; const end = g.strip.x + g.strip.w;
     for (const f of [...g.fixed, { x: end, w: 0 }]) {
-      if (f.x - a > 0.1) { const cl = near(a, g.x0), cr = near(f.x, g.x1), edge = (c, q) => c ? EXT - HALF : near(q, g.strip.x) || near(q, end) ? CORE - HALF : 0, xl = edge(cl, a), xr = edge(cr, f.x), lifts = g.S ? [] : (v.cores || []).map(c => c.lift).filter(Boolean), lift = lifts.some(c => near(c.x, f.x)) ? "R" : lifts.some(c => near(c.x + c.w, a)) ? "L" : "";
+      if (f.x - a > 0.1) { const cl = near(a, g.x0), cr = near(f.x, g.x1), edge = (c, q) => c ? EXT - HALF : near(q, g.strip.x) || near(q, end) ? CORE - HALF : 0, xl = edge(cl, a), xr = edge(cr, f.x), lifts = g.S || g.strip.turn ? [] : (v.cores || []).map(c => c.lift).filter(Boolean), lift = lifts.some(c => near(c.x, f.x)) ? "R" : lifts.some(c => near(c.x + c.w, a)) ? "L" : "";
         g.runs.push({ g, x: a, w: f.x - a, cl, cr, xl, xr, lift, extra: xl + xr, n: g.n, sets: fills(f.x - a - xl - xr, g.R) }); }
       a = f.x + f.w;
     }
   }
   locks.good.filter(l => !l.used).forEach(l => lost.push(l));
   // Upper street strips are solved against the walls below, the rest by search.
-  const S = groups.filter(g => g.S).sort((a, b) => b.n - a.n || b.strip.d - a.strip.d);
-  return { plates, groups, main: groups.filter(g => !g.S || g === S[0]), after: S.slice(1), want, lost, bad: locks.bad };
+  const S = groups.filter(g => g.street).sort((a, b) => b.n * b.strip.w - a.n * a.strip.w || b.strip.d - a.strip.d);
+  return { plates, groups, main: groups.filter(g => !g.street || g === S[0]), after: S.slice(1), want, lost, bad: locks.bad };
 }
 
 const dev = (c, mix) => { const n = c[0] + c[1] + c[2] + c[3]; return n ? T.reduce((s, t, k) => s + Math.abs(c[k] / n * 100 - mix[t]), 0) / 2 : 100; };
@@ -132,7 +134,7 @@ function solve(P, mix, mode) {
   runs.forEach((r, n) => L.set(r, lay(r, b.pick[n])));
   const of = g => [...g.fixed, ...g.runs.flatMap(r => L.has(r) ? L.get(r).units : [])].sort((p, q) => p.x - q.x);
   // Street strips above the setback follow the walls below.
-  const street = main.find(g => g.S), marks = street ? of(street).flatMap(u => [u.x, u.x + u.w]) : []; let c = [...b.c];
+  const street = main.find(g => g.street), marks = street ? of(street).flatMap(u => [u.x, u.x + u.w]) : []; let c = [...b.c];
   for (const g of after) for (const r of g.runs) {
     let best = null;
     for (const p of PRICES) { const us = follow(r, g.R, marks, p, want); if (!us) continue; const d = [...c]; us.forEach(u => d[u.k] += r.n); const off = us.slice(1).filter(u => !marks.some(m => Math.abs(m - u.x) < 0.3)).length, z = dev(d, mix) + off * 4 + (r.cl && us[0].k < 2 ? 2 : 0) + (r.cr && us[us.length - 1].k < 2 ? 2 : 0); if (!best || z < best.z - EPS) best = { z, us, d }; }
@@ -144,32 +146,33 @@ function solve(P, mix, mode) {
 
 // Turns the solution into floors with units, doors and wet walls.
 function build(P, sol, v) {
-  const done = new Map(), name = (g, u) => { const k = Math.floor((u.x - g.x0) / 10 + EPS) + 1; return (g.S ? "S" : "N") + String(k).padStart(2, "0"); };
+  const done = new Map(), name = (g, u) => { const k = Math.floor((u.x - (g.strip.turn ? g.strip.x : g.x0)) / 10 + EPS) + 1; return (g.strip.turn ? g.strip.id : g.S ? "S" : "N") + String(k).padStart(2, "0"); };
   const order2 = [...P.groups].sort((a, b) => (P.main.includes(b) ? 1 : 0) - (P.main.includes(a) ? 1 : 0)); let below = [];
   for (const g of order2) {
     const s = g.strip, us = sol.of(g), seen = new Set(), wets = [];
     const units = us.map((u, n) => {
       const cl = Math.abs(u.x - g.x0) < 0.01, cr = Math.abs(u.x + u.w - g.x1) < 0.01, sl = Math.abs(u.x - s.x) < 0.01, sr = Math.abs(u.x + u.w - s.x - s.w) < 0.01;
       const wl = cl ? EXT : sl ? CORE : HALF, wr = cr ? EXT : sr ? CORE : HALF, front = u.w - wl - wr; let id = name(g, u); while (seen.has(id)) id += "b"; seen.add(id);
-      return { id, type: T[u.k], x: r3(u.x), y: r3(s.y), w: r3(u.w), d: r3(s.d), net: Math.round(front * g.dn * 10) / 10, front: r3(front), facade: s.facade, door: [0, 0], wl: r3(wl), wr: r3(wr), corner: cl || cr, ends: [cl ? "W" : "", cr ? "E" : ""].join(""), lock: u.lock || "", strip: s.id, group: g.plates[0] };
+      return { id, type: T[u.k], x: r3(u.x), y: r3(s.y), w: r3(u.w), d: r3(s.d), net: Math.round(front * g.dn * 10) / 10, front: r3(front), at: r3(u.x), long: r3(u.w), facade: s.facade, door: [0, 0], wl: r3(wl), wr: r3(wr), corner: cl || cr, ends: [cl ? "W" : "", cr ? "E" : ""].join(""), lock: u.lock || "", strip: s.id, group: g.plates[0] };
     });
     // Baths and kitchens back to back on shared walls; above, on the wall that already carries them.
     const has = (l, x) => l.some(q => Math.abs(q - x) < 0.3);
     units.forEach((u, n) => { const L = u.x, R = u.x + u.w, prev = units[n - 1], shared = prev && prev.wet === "R" && Math.abs(prev.x + prev.w - L) < 0.02;
-      u.wet = !P.main.includes(g) && g.S && has(below, L) !== has(below, R) ? (has(below, L) ? "L" : "R") : shared ? "L" : "R";
+      u.wet = !P.main.includes(g) && g.street && has(below, L) !== has(below, R) ? (has(below, L) ? "L" : "R") : shared ? "L" : "R";
       if (u.ends === "E") u.wet = "L"; if (u.ends === "W") u.wet = "R"; wets.push(u.wet === "L" ? L : R); });
-    if (P.main.includes(g) && g.S) below = wets; g.wets = wets;
-    done.set(g, { units, spare: g.runs.map(r => sol.L.get(r)).filter(a => a && a.left).map(a => ({ x: r3(a.left.x), y: r3(s.y), w: r3(a.left.w), d: r3(s.d), strip: s.id })) });
+    if (P.main.includes(g) && g.street) below = wets; g.wets = wets;
+    done.set(g, { units, spare: g.runs.map(r => sol.L.get(r)).filter(a => a && a.left).map(a => ({ x: r3(a.left.x), y: r3(s.y), w: r3(a.left.w), d: r3(s.d), at: r3(a.left.x), long: r3(a.left.w), strip: s.id })) });
   }
   // Doors next to the wet wall; the street door moves when it would face a rear door.
-  for (const p of P.plates) { const gs = P.groups.filter(g => g.plates.includes(p.id)), rear = gs.filter(g => !g.S).flatMap(g => done.get(g).units), str = gs.filter(g => g.S).flatMap(g => done.get(g).units);
+  for (const p of P.plates) for (const wing of new Set(P.groups.map(g => g.strip.turn ? g.strip.id[0] : ""))) { const gs = P.groups.filter(g => g.plates.includes(p.id) && (g.strip.turn ? g.strip.id[0] : "") === wing), rear = gs.filter(g => !g.S).flatMap(g => done.get(g).units), str = gs.filter(g => g.S).flatMap(g => done.get(g).units);
     const spot = u => { const a = u.x + u.wl + 2.5, b = u.x + u.w - u.wr - 2.5; return u.wet === "L" ? [a, b, (a + b) / 2, a + 3, b - 3] : [b, a, (a + b) / 2, b - 3, a + 3]; };
     rear.forEach(u => { if (!u.door[0]) u.door = [r3(spot(u)[0]), u.y]; });
     str.forEach(u => { if (!u.door[0]) { const s = spot(u).filter(x => x >= u.x + u.wl + 1.5 && x <= u.x + u.w - u.wr - 1.5), far = x => Math.min(99, ...rear.map(q => Math.abs(q.door[0] - x))); u.door = [r3(s.find(x => far(x) >= 4) ?? s.sort((a, b) => far(b) - far(a))[0] ?? u.x + u.w / 2), r3(u.y + u.d)]; } }); }
+  for (const g of P.groups) if (g.strip.turn) { const q = done.get(g), back = u => Object.assign(u, { x: u.y, y: u.x, w: u.d, d: u.w, turn: true }); q.units.forEach(u => { back(u); u.door = [u.door[1], u.door[0]]; u.facade = u.facade === "S" ? "W" : "E"; u.ends = u.ends ? "N" : ""; }); q.spare.forEach(back); }
   const floors = P.plates.map(p => { const gs = P.groups.filter(g => g.plates.includes(p.id)); return { type_id: p.id, from: p.from, to: p.to, units: gs.flatMap(g => structuredClone(done.get(g).units)), spare: gs.flatMap(g => done.get(g).spare) }; });
   const totals = { studio: 0, br1: 0, br2: 0, br3: 0, all: 0 }, open = v.footprint.open || []; let net = 0, gross = 0, corners = 0, blind = 0, big = 0, facing = 0;
-  floors.forEach((f, n) => { const k = f.to - f.from + 1, q = P.plates[n]; gross += k * (q.ring[1][0] - q.ring[0][0]) * (q.ring[2][1] - q.ring[1][1]); f.units.forEach(u => { totals[u.type] += k; totals.all += k; net += u.net * k; if (u.corner && ![...u.ends].some(e => open.includes(e))) blind += k; else if (u.corner) { corners += k; if (BEDS[u.type] >= 2) big += k; } if (u.facade === "S" && f.units.some(w => w.facade === "N" && Math.abs(w.door[0] - u.door[0]) < 3.99)) facing += k; }); });
-  const up = P.after.filter(g => sol.of(g).length), walls = us => us.slice(1).map(u => u.x), base = P.main.find(g => g.S); let uw = 0, uh = 0, ww = 0, wh = 0;
+  floors.forEach((f, n) => { const k = f.to - f.from + 1, q = P.plates[n]; gross += k * Shape.area(q.ring); f.units.forEach(u => { totals[u.type] += k; totals.all += k; net += u.net * k; if (u.corner && ![...u.ends].some(e => e === "N" || open.includes(e))) blind += k; else if (u.corner) { corners += k; if (BEDS[u.type] >= 2) big += k; } if (u.facade === "S" && f.units.some(w => w.facade === "N" && Math.abs(w.door[0] - u.door[0]) < 3.99)) facing += k; }); });
+  const up = P.after.filter(g => sol.of(g).length), walls = us => us.slice(1).map(u => u.x), base = P.main.find(g => g.street); let uw = 0, uh = 0, ww = 0, wh = 0;
   for (const g of up) { const b = base ? sol.of(base).flatMap(u => [u.x, u.x + u.w]) : []; walls(sol.of(g)).forEach(x => { uw++; if (b.some(q => Math.abs(q - x) < 0.3)) uh++; }); g.wets.forEach(x => { ww++; if ((base ? base.wets : []).some(q => Math.abs(q - x) < 0.3)) wh++; }); }
   return { units: { floors, totals }, facts: { off: dev(T.map(t => totals[t]), v.unit_mix), blind, net, gross, eff: gross ? net / gross * 100 : 0, corners, big, facing, uw, uh, ww, wh, typesWide: new Set(floors.flatMap(f => f.units.map(u => u.type + r1(u.front)))).size, families: totals.br2 + totals.br3 } };
 }
@@ -191,16 +194,16 @@ ArYe.stage("blocking", {
     // Strips against the rules, before looking at the result. Strips of the same depth share one line.
     for (const dn of [...new Set(P.groups.map(g => g.dn))]) {
       const gs = P.groups.filter(g => g.dn === dn), g = gs[0], where = "Depth of strip " + [...new Set(gs.map(q => q.strip.id))].join(", ") + " on " + [...new Set(gs.flatMap(q => q.plates))].map(id => span(P.plates.find(p => p.id === id)).toLowerCase()).join(", ");
-      for (const t of T.filter((t, k) => !g.R[k].ok)) { const max = v.unit_sizes[t].max / v.min_frontage[t]; add(where + ", for " + U.types[t].toLowerCase(), ft(dn) + " inside", "Up to " + ft(Math.floor(max * 100) / 100) + " (" + v.unit_sizes[t].max + " sf / " + v.min_frontage[t] + " ft of front)", v.unit_mix[t] > 0 ? false : null, "Caused by Concept: building depth. Reduce it by about " + ft(Math.ceil((dn - max) * 4) / 2)); }
+      for (const t of T.filter((t, k) => !g.R[k].ok)) { const max = v.unit_sizes[t].max / v.min_frontage[t]; add(where + ", for " + U.types[t], ft(dn) + " inside", "Up to " + ft(Math.floor(max * 100) / 100) + " (" + v.unit_sizes[t].max + " sf / " + v.min_frontage[t] + " ft of front)", v.unit_mix[t] > 0 ? false : null, "Caused by Concept: building depth. Reduce it by about " + ft(Math.ceil((dn - max) * 4) / 2)); }
       if (dn < SHALLOW) add(where, ft(dn) + " inside", "At least " + SHALLOW + " ft", false, "Working rule of this mockup, to confirm. Caused by Concept: depth, street wall or setback");
     }
     const spare = o.units.floors.flatMap(f => f.spare.map(s => ({ f, s }))), seenS = new Set();
-    for (const { f, s } of spare) { const k = s.strip + s.x + s.w; if (seenS.has(k)) continue; seenS.add(k); const g = P.groups.find(q => q.strip.id === s.strip && q.plates.includes(f.type_id)), ps = P.plates.filter(p => g.plates.includes(p.id)), on = span({ from: ps[0].from, to: ps[ps.length - 1].to }).toLowerCase(), run = g.runs.find(q => s.x >= q.x - 0.01 && s.x < q.x + q.w), fit = d => { const z = run.w + d - run.extra; return z > 0 && fills(z, g.R).full; };
+    for (const { f, s } of spare) { const k = [s.strip, s.at, s.long].join(); if (seenS.has(k)) continue; seenS.add(k); const g = P.groups.find(q => q.strip.id === s.strip && q.plates.includes(f.type_id)), ps = P.plates.filter(p => g.plates.includes(p.id)), on = span({ from: ps[0].from, to: ps[ps.length - 1].to }).toLowerCase(), run = g.runs.find(q => s.at >= q.x - 0.01 && s.at < q.x + q.w), fit = d => { const z = run.w + d - run.extra; return z > 0 && fills(z, g.R).full; };
       let near = 0; for (let d = 0.5; d <= 12 && !near; d += 0.5) near = fit(d) ? d : fit(-d) ? -d : 0;
-      add("Strip " + s.strip + " filled, " + on, ft(s.w) + " left over of " + ft(run.w), "0 ft left over", false, (near ? (run.cl || run.cr ? "Units fit with " + ft(run.w + near) + " from the end wall to the stair" : "Units fit if this length is " + ft(run.w + near)) + ". " : "") + (g.fixed.length ? "Caused by a locked unit or by Concept: core position" : "Caused by Concept: units beyond the end stairs, core position or width")); }
+      add("Strip " + s.strip + " filled, " + on, ft(s.long) + " left over of " + ft(run.w), "0 ft left over", false, (near ? (run.cl || run.cr ? "Units fit with " + ft(run.w + near) + " from the end wall to the stair" : "Units fit if this length is " + ft(run.w + near)) + ". " : "") + (g.fixed.length ? "Caused by a locked unit or by Concept: core position" : "Caused by Concept: units beyond the end stairs, core position or width")); }
     // Every unit, measured from its outline
     const bad = { a: [], f: [] }; let lo = {}, hi = {}, fr = {}; const n = {};
-    for (const { f, u } of all) { const s = v.unit_sizes[u.type], net = (u.w - u.wl - u.wr) * (u.d - EXT - COR), w = u.w - u.wl - u.wr; n[u.type] = (n[u.type] || 0) + 1; lo[u.type] = Math.min(lo[u.type] ?? 1e9, net); hi[u.type] = Math.max(hi[u.type] ?? 0, net); fr[u.type] = Math.min(fr[u.type] ?? 1e9, w); if (net < s.min - 0.1 || net > s.max + 0.1) bad.a.push([f, u, net]); if (w < v.min_frontage[u.type] - 0.01) bad.f.push([f, u, w]); }
+    for (const { f, u } of all) { const s = v.unit_sizes[u.type], w = u.long - u.wl - u.wr, net = w * ((u.turn ? u.w : u.d) - EXT - COR); n[u.type] = (n[u.type] || 0) + 1; lo[u.type] = Math.min(lo[u.type] ?? 1e9, net); hi[u.type] = Math.max(hi[u.type] ?? 0, net); fr[u.type] = Math.min(fr[u.type] ?? 1e9, w); if (net < s.min - 0.1 || net > s.max + 0.1) bad.a.push([f, u, net]); if (w < v.min_frontage[u.type] - 0.01) bad.f.push([f, u, w]); }
     for (const [f, u, net] of bad.a) add(f.type_id + " " + u.id + " net area", r1(net) + " sf", v.unit_sizes[u.type].min + "-" + v.unit_sizes[u.type].max + " sf", false, (u.lock ? "Locked unit, not moved. " : "") + SRC);
     for (const [f, u, w] of bad.f) add(f.type_id + " " + u.id + " frontage", ft(w), "At least " + v.min_frontage[u.type] + " ft", false, (u.lock ? "Locked unit, not moved. " : "") + FS);
     for (const t of T) if (n[t]) { if (!bad.a.some(b => b[1].type === t)) add(U.types[t] + " net area, all drawn", Math.round(lo[t]) + "-" + Math.round(hi[t]) + " sf", v.unit_sizes[t].min + "-" + v.unit_sizes[t].max + " sf", true, SRC); if (!bad.f.some(b => b[1].type === t)) add(U.types[t] + " frontage, narrowest", ft(fr[t]), "At least " + v.min_frontage[t] + " ft", true, FS); }
@@ -211,69 +214,56 @@ ArYe.stage("blocking", {
     add("Units per target mix", r1(o.facts.off) + " points away", "Up to " + i.tolerance + " points", all.length > 0 && o.facts.off <= i.tolerance + 1e-6, "Office limit set on this stage, to confirm. Points are the shares in the wrong type");
     const none = T.filter(t => v.unit_mix[t] > 0 && !o.units.totals[t]); if (none.length) add("Every unit type in the mix is placed", none.map(t => U.types[t]).join(", ") + ": none", "At least 1 of each", false, "Target mix. Caused by Concept: units beyond the end stairs or depth");
     const est = v.unit_mix.estimate; if (est) { add("Units placed against the estimates", o.units.totals.all + " placed", est.mix + " in the unit mix, " + est.feasibility + " in feasibility", null, "The estimates come from area alone"); add("Net area out of gross, measured", r1(o.facts.eff) + "%", est.net + "% assumed in the unit mix", null, "Measured on the plans. Change the assumption if it is far"); }
-    const stairs = (v.cores || []).map(c => c.stair).filter(Boolean).map(s => s.x + s.w / 2), walk = stairs.length && all.length ? Math.max(...all.map(q => Math.min(...stairs.map(s => Math.abs(s - q.u.door[0]))))) : null;
+    const lane = u => u.turn ? F.wings.find(w => w.id === u.strip[0]).corridor : null, stairs = (v.cores || []).filter(c => c.stair).map(c => ({ wing: c.wing || "", x: c.stair.x + c.stair.w / 2, y: c.stair.y + c.stair.d / 2 })), way = (u, s) => { const a = lane(u), b = s.wing ? F.wings.find(w => w.id === s.wing).corridor : null, cy = F.corridor.y + F.corridor.d / 2, ax = a ? a.x + a.w / 2 : u.door[0], bx = b ? b.x + b.w / 2 : s.x; return a && b && a === b ? Math.abs(u.door[1] - s.y) : (a ? u.door[1] - cy : 0) + Math.abs(ax - bx) + (b ? s.y - cy : 0); }, walk = stairs.length && all.length ? Math.max(...all.map(q => Math.min(...stairs.map(s => way(q.u, s))))) : null;
     if (walk !== null) add("Unit door to the nearest stair, longest", ft(walk) + " along the corridor", "Limit not loaded", null, "NYC Building Code ch. 10, team to add. The walk inside the unit is not included");
     add("Doors facing each other across the corridor", o.facts.facing + " units", "No limit set", null, "Office judgement");
     add("Bedrooms, windows, light and air, accessibility", "", "", null, "Rooms are not drawn yet");
-    const typical_floors = P.plates.map(p => ({ id: p.id, from: p.from, to: p.to, ring: p.ring, height: p.height, gross: Math.round((p.ring[1][0] - p.ring[0][0]) * (p.ring[2][1] - p.ring[1][1]) * 10) / 10 }));
-    return { units: { ...o.units, corridor: F.corridor, rooms: F.rooms || [] }, typical_floors, options, checks };
+    const typical_floors = P.plates.map(p => ({ id: p.id, from: p.from, to: p.to, ring: p.ring, ...(p.plain ? { plain: p.plain, dormers: p.dormers } : {}), height: p.height, gross: Math.round(Shape.area(p.ring) * 10) / 10 }));
+    return { units: { ...o.units, corridor: F.corridor, wings: F.wings || [], rooms: F.rooms || [] }, typical_floors, options, checks };
   },
   // Areas follow the inside face of the walls, so the area Revit measures is the net area.
   revit(v, i, out) {
-    const X0 = v.footprint.ring[0][0], X1 = v.footprint.ring[1][0], cy = v.footprint.corridor.y;
+    const X0 = v.footprint.box.x0, X1 = v.footprint.box.x1, cy = v.footprint.corridor.y;
     // Service and ground floor rooms, so no floor space reaches Revit without a name.
     const rooms = (v.footprint.rooms || []).map(q => { const s = q.y < cy, a = r3(q.x + (Math.abs(q.x - X0) < 0.01 ? EXT : HALF)), b = r3(q.x + q.w - (Math.abs(q.x + q.w - X1) < 0.01 ? EXT : HALF)), c = r3(q.y + (s ? EXT : COR)), d = r3(q.y + q.d - (s ? COR : EXT)); return b - a < 0.5 || d - c < 0.5 ? null : { op: "area", id: "blocking.room." + q.id, floors: [q.from, q.to], ring: [[a, c], [b, c], [b, d], [a, d]], name: q.name + (q.id.endsWith("-W") ? ", west" : q.id.endsWith("-E") ? ", east" : ""), type: "service", needs: ["massing"] }; }).filter(Boolean);
-    return rooms.concat(out.units.floors.flatMap(f => f.units.map(u => { const a = r3(u.x + u.wl), b = r3(u.x + u.w - u.wr), s = u.facade === "S", c = r3(u.y + (s ? EXT : COR)), d = r3(u.y + u.d - (s ? COR : EXT)); return { op: "area", id: "blocking." + f.type_id + "." + u.id, floors: [f.from, f.to], ring: [[a, c], [b, c], [b, d], [a, d]], name: u.id, type: u.type, needs: ["massing"] }; })));
+    return rooms.concat(out.units.floors.flatMap(f => f.units.map(u => { if (u.turn) { const w = u.facade === "W", a = r3(u.x + (w ? EXT : COR)), b = r3(u.x + u.w - (w ? COR : EXT)), c = r3(u.y + u.wl), d = r3(u.y + u.d - u.wr); return { op: "area", id: "blocking." + f.type_id + "." + u.id, floors: [f.from, f.to], ring: [[a, c], [b, c], [b, d], [a, d]], name: u.id, type: u.type, needs: ["massing"] }; } const a = r3(u.x + u.wl), b = r3(u.x + u.w - u.wr), s = u.facade === "S", c = r3(u.y + (s ? EXT : COR)), d = r3(u.y + u.d - (s ? COR : EXT)); return { op: "area", id: "blocking." + f.type_id + "." + u.id, floors: [f.from, f.to], ring: [[a, c], [b, c], [b, d], [a, d]], name: u.id, type: u.type, needs: ["massing"] }; })));
   },
   render(el, ctx) { draw(el, ctx); }
 });
 
 const ui = { floor: "T2", unit: "" };
-function sheet(f, plate, v, U, big) {
-  const F = v.footprint, X0 = F.ring[0][0], X1 = F.ring[1][0], c = F.corridor, yb = plate.ring[0][1], yt = plate.ring[2][1], full = F.ring[0][1], Wd = big ? 960 : 300, m = big ? [46, 66, 14, 58] : [1.5, 1.5, 1.5, 1.5];
+function sheet(f, plate, v, U, big, fit = 0) { // fit: the whole plan in this many pixels, for a phone; units by type only
+  const F = v.footprint, X0 = F.box.x0, X1 = F.box.x1, c = F.corridor, yb = plate.box.y0, ym = plate.box.y1, yt = Math.max(...F.ring.map(p => p[1])), full = F.box.y0, outline = (more) => `<polygon points="${plate.ring.map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" ${more}/>`, Wd = fit || (big ? 960 : 300), m = fit ? [4, 22, 4, 26] : big ? [46, 66, 14, 58] : [1.5, 1.5, 1.5, 1.5];
   const s = (Wd - m[0] - m[2]) / (X1 - X0), H = (yt - full) * s + m[1] + m[3], X = x => r1(m[0] + (x - X0) * s), Y = y => r1(m[1] + (yt - y) * s), L = x => r1(x * s), ink = "var(--ink)"; let g = "";
   const rect = (x, y, w, d, fill, more = "") => `<rect x="${X(x)}" y="${Y(y + d)}" width="${L(w)}" height="${L(d)}" fill="${fill}" ${more}/>`, line = (x1, y1, x2, y2, w, more = "") => `<path d="M${X(x1)} ${Y(y1)}L${X(x2)} ${Y(y2)}" stroke="${ink}" stroke-width="${w}" fill="none" ${more}/>`;
   const text = (x, y, t, fs, fill = ink, more = "") => `<text x="${r1(x)}" y="${r1(y)}" font-size="${fs}" text-anchor="middle" style="fill:${fill}" ${more}>${U.esc(t)}</text>`;
   const sw = big ? 1.5 : 0.8;
   if (yb > full + 0.1) { g += rect(X0, full, X1 - X0, yb - full, "none", `stroke="var(--soft)" stroke-width="1" stroke-dasharray="5 4"`); if (big) g += text((X(X0) + X(X1)) / 2, (Y(full) + Y(yb)) / 2 + 5, "Terrace: roof of the floor below", 13); }
-  g += rect(X0, yb, X1 - X0, yt - yb, "var(--bg)");
+  g += outline(`fill="var(--bg)"`);
   // Strips without units on this floor
-  for (const q of F.strips) if (q.y + q.d > yb + 2 && !plate.strips.some(p => p.id === q.id)) { const y = Math.max(q.y, yb); g += rect(q.x, y, q.w, q.y + q.d - y, "url(#bk-hatch)", `stroke="${ink}" stroke-width="${sw}"`); if (big) { const cx = X(q.x + q.w / 2), cy = Y(y + (q.y + q.d - y) / 2), t = "No units here"; if (L(q.w) > 300) g += `<rect x="${cx - 140}" y="${cy - 14}" width="280" height="28" fill="var(--bg)"/>` + text(cx, cy + 5, t, 14); } }
+  for (const q of F.strips) if (q.y + q.d > yb + 2 && !plate.strips.some(p => p.facade === q.facade && p.x < q.x + q.w - 0.01 && p.x + p.w > q.x + 0.01 && p.turn === q.turn)) { const y = Math.max(q.y, yb); g += rect(q.x, y, q.w, q.y + q.d - y, "url(#bk-hatch)", `stroke="${ink}" stroke-width="${sw}"`); if (big) { const cx = X(q.x + q.w / 2), cy = Y(y + (q.y + q.d - y) / 2), t = "No units here"; if (L(q.w) > 300) g += `<rect x="${cx - 140}" y="${cy - 14}" width="280" height="28" fill="var(--bg)"/>` + text(cx, cy + 5, t, 14); } }
   for (const q of (F.rooms || []).filter(q => q.from <= f.from && q.to >= f.to && q.y + q.d > yb + 2)) {
-    g += rect(q.x, q.y, q.w, q.d, "var(--fill)", `stroke="${ink}" stroke-width="${sw}"`); if (!big) continue;
+    g += rect(q.x, q.y, q.w, q.d, "var(--fill)", `stroke="${ink}" stroke-width="${sw}"`); if (!big || fit) continue;
     const w = L(q.w), cx = X(q.x + q.w / 2), cy = Y(q.y + q.d / 2), words = q.name.split(" "), lines = []; for (const t of words) { const n = lines.length - 1; if (n >= 0 && (lines[n] + " " + t).length * 7.2 < w - 6) lines[n] += " " + t; else lines.push(t); }
     if (Math.max(...words.map(t => t.length)) * 7.2 < w - 4) lines.forEach((t, n) => g += text(cx, cy + 5 + (n - (lines.length - 1) / 2) * 17, t, 13)); else if (w > 15) g += `<text transform="translate(${cx + 4} ${cy}) rotate(-90)" font-size="13" text-anchor="middle">${U.esc(q.name)}</text>`;
   }
-  for (const q of f.spare) { g += rect(q.x, q.y, q.w, q.d, "var(--bg)", `stroke="var(--red)" stroke-width="${big ? 2 : 1}" stroke-dasharray="4 3"`); if (big) g += `<text transform="translate(${X(q.x + q.w / 2) + 4} ${Y(q.y + q.d / 2)}) rotate(-90)" font-size="13" text-anchor="middle">Left over ${r1(q.w)} ft</text>`; }
+  for (const q of f.spare) { g += rect(q.x, q.y, q.w, q.d, "var(--spare)", `stroke="var(--unit)" stroke-width="${sw}" stroke-dasharray="4 3"`); if (big && !fit) g += `<text transform="translate(${X(q.x + q.w / 2) + 4} ${Y(q.y + q.d / 2)}) rotate(-90)" font-size="13" text-anchor="middle">Left over ${r1(q.w)} ft</text>`; }
   for (const u of f.units) {
-    const on = big && ui.unit === u.id; let a = rect(u.x, u.y, u.w, u.d, `var(--${u.type})`, `stroke="${ink}" stroke-width="${big ? 2 : 0.8}"`);
+    const on = big && ui.unit === u.id, q = v.unit_sizes[u.type], need = v.min_frontage[u.type]; let a = rect(u.x, u.y, u.w, u.d, `var(--${u.type})`, `stroke="var(--unit)" stroke-width="${big ? 1.1 : 0.7}"`);
     if (big) {
-      const S = u.facade === "S", fy = S ? u.y : u.y + u.d, cx = X(u.x + u.w / 2), cy = Y(u.y + u.d / 2) + (S ? -2 : 2), ink2 = ink, nw = BEDS[u.type] + 1, dx = X(u.door[0]), dy = Y(u.door[1]), k = S ? 1 : -1, wd = L(3), wx = u.wet === "L" ? u.x + u.wl : u.x + u.w - u.wr;
-      // wet wall
-      a += `<path d="M${X(wx) + (u.wet === "L" ? 3 : -3)} ${Y(u.y + (S ? u.d - 1.5 : 1.5))}V${Y(u.y + (S ? u.d - 11 : 11))}" stroke="${ink2}" stroke-width="4" stroke-dasharray="3 2"/>`;
-      // windows
-      for (let n = 0; n < nw; n++) { const w0 = u.x + u.wl + (u.w - u.wl - u.wr) * (n + 0.5) / nw, h = 2.6; a += `<rect x="${X(w0 - h)}" y="${Y(fy) - 3.5}" width="${L(2 * h)}" height="7" fill="var(--bg)" stroke="${ink}" stroke-width="1.2"/><path d="M${X(w0 - h)} ${Y(fy)}h${L(2 * h)}" stroke="${ink}" stroke-width="1"/>`; }
-      for (const e of u.ends) if ((F.open || []).includes(e)) { const x = X(e === "W" ? u.x : u.x + u.w), y = u.y + (S ? u.d * 0.35 : u.d * 0.65); a += `<rect x="${x - 3.5}" y="${Y(y + 2.6)}" width="7" height="${L(5.2)}" fill="var(--bg)" stroke="${ink}" stroke-width="1.2"/><path d="M${x} ${Y(y + 2.6)}v${L(5.2)}" stroke="${ink}"/>`; }
-      // door: opening, leaf and swing into the unit
-      a += `<path d="M${dx - wd / 2} ${dy}h${wd}" stroke="var(--${u.type})" stroke-width="4"/><path d="M${dx - wd / 2} ${dy}v${k * wd}A${wd} ${wd} 0 0 ${S ? 0 : 1} ${dx + wd / 2} ${dy}" stroke="${ink2}" stroke-width="1.2" fill="none"/>`;
-      const small = L(u.w) < 62, fs = 13; a += text(cx, cy - 13, u.id + (u.lock && !small ? " locked" : ""), fs, ink2, 'font-weight="600"') + text(cx, cy + 4, SHORT[u.type], fs, ink2) + text(cx, cy + 21, U.n(u.net) + " sf", fs, ink2);
-      if (u.lock) a += rect(u.x + 0.6, u.y + 0.6, u.w - 1.2, u.d - 1.2, "none", `stroke="${ink2}" stroke-width="1.5" stroke-dasharray="6 3"`);
-      if (on) a += rect(u.x + 0.7, u.y + 0.7, u.w - 1.4, u.d - 1.4, "none", 'stroke="var(--blue)" stroke-width="5"');
-      a = `<g data-unit="${U.esc(u.id)}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${U.esc(`${u.id}, ${U.types[u.type]}, ${U.n(u.net)} square feet`)}" style="cursor:pointer">${a}</g>`;
+      const S = u.facade === "S", cx = X(u.x + u.w / 2), cy = Y(u.y + u.d / 2), vs = Math.round((u.net / q.min - 1) * 100);
+      if (fit) a += L(u.w) > 30 ? text(cx, cy + 5, SHORT[u.type], 13, ink, 'font-weight="600"') : `<text transform="translate(${cx + 4.5} ${cy}) rotate(-90)" font-size="13" font-weight="600" text-anchor="middle">${SHORT[u.type]}</text>`; else a += text(cx, cy, SHORT[u.type] + (u.corner ? "\u2605" : ""), 15, ink, 'font-weight="600"') + text(cx, cy + 17, U.n(u.net), 13);
+      if (u.lock) a += rect(u.x + 0.8, u.y + 0.8, u.w - 1.6, u.d - 1.6, "none", `stroke="${ink}" stroke-width="1" stroke-dasharray="6 3"`);
+      const facts = [`${u.id}, ${U.types[u.type]}`, `Net area: ${U.n(u.net)} sf`, `Target: ${q.min}-${q.max} sf`, `Net against minimum: ${vs > 0 ? "+" : ""}${vs}%`, `Frontage: ${r1(u.front)} ft`, `Frontage required: ${need} ft`, `Location: ${{ S: "street", N: "rear", W: "west", E: "east" }[u.facade]} side${u.corner ? ", corner" : ""}`, u.lock ? "Locked" : ""].filter(Boolean).join("\n");
+      a = `<g data-unit="${U.esc(u.id)}" data-tip="${U.esc(facts)}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${U.esc(`${u.id}, ${U.types[u.type]}, ${U.n(u.net)} square feet`)}" style="cursor:pointer">${a}</g>`;
     }
     g += a;
   }
-  for (const q of v.cores) { g += rect(q.x, q.y, q.w, q.d, "var(--bg)", `stroke="${ink}" stroke-width="${big ? 3 : 0.8}"`); if (!big) { g += rect(q.x, q.y, q.w, q.d, "var(--core)"); continue; }
-    const nl = q.lift ? q.lifts : 0, ns = q.stair ? 1 : 0, sw2 = ns ? q.stair.w : 0, lw = nl ? q.lift.w : 0, lx = nl ? q.lift.x : q.x;
-    if (ns) { const x = q.stair.x + 0.8, w = sw2 - 1.6, y = q.y + 5, d = Math.max(2, q.d - 9); g += rect(x, y, w, d, "none", `stroke="${ink}" stroke-width="1"`) + line(x + w / 2, y, x + w / 2, y + d, 1); for (let t = 1; t < 14; t++) g += line(x, y + d * t / 14, x + w, y + d * t / 14, 0.7); }
-    if (nl) { const w = Math.min(8, lw / nl - 0.8), d = Math.min(8, q.d * 0.4); for (let t = 0; t < nl; t++) { const x = lx + lw * (t + 0.5) / nl - w / 2, y = q.y + q.d - d - 5; g += rect(x, y, w, d, "none", `stroke="${ink}" stroke-width="1.2"`) + line(x, y, x + w, y + d, 0.8) + line(x, y + d, x + w, y, 0.8); } g += text(X(lx + lw / 2), Y(q.y + 5), "Elev.", 13); }
-    g += `<path d="M${X(nl ? lx + lw / 2 : q.x + q.w / 2) - 7} ${Y(q.y)}h14" stroke="var(--bg)" stroke-width="5"/>`; }
-  g += line(X0, c.y, X1, c.y, big ? 1 : 0.6) + line(X0, c.y + c.d, X1, c.y + c.d, big ? 1 : 0.6) + rect(X0, yb, X1 - X0, yt - yb, "none", `stroke="${ink}" stroke-width="${big ? 4 : 1.6}"`);
-  if (big) {
-    for (const e of F.open || []) { const x = X(e === "W" ? X0 : X1); g += `<rect x="${x - 3.5}" y="${Y(c.y + c.d * 0.8)}" width="7" height="${L(c.d * 0.6)}" fill="var(--bg)" stroke="${ink}" stroke-width="1.2"/>`; }
-    // windows redrawn over the outer wall
-    for (const u of f.units) { const nw = BEDS[u.type] + 1, fy = u.facade === "S" ? u.y : u.y + u.d; for (let n = 0; n < nw; n++) { const w0 = u.x + u.wl + (u.w - u.wl - u.wr) * (n + 0.5) / nw; g += `<rect x="${X(w0 - 2.6)}" y="${Y(fy) - 3}" width="${L(5.2)}" height="6" fill="var(--bg)" stroke="${ink}" stroke-width="1"/>`; }
-      for (const e of u.ends) if ((F.open || []).includes(e)) { const x = X(e === "W" ? u.x : u.x + u.w), y = u.y + (u.facade === "S" ? u.d * 0.35 : u.d * 0.65); g += `<rect x="${x - 3}" y="${Y(y + 2.6)}" width="6" height="${L(5.2)}" fill="var(--bg)" stroke="${ink}" stroke-width="1"/>`; } }
+  for (const q of v.cores) { g += rect(q.x, q.y, q.w, q.d, "var(--core)", `stroke="${ink}" stroke-width="${big ? 1.2 : 0.6}"`); if (!big || fit) continue;
+    const t = [(q.lifts ?? 2) && "ELEV", (q.stairs ?? 1) && "STAIR"].filter(Boolean); t.forEach((n, k) => g += text(X(q.x + q.w / 2), Y(q.y + q.d / 2) + 5 + (k - (t.length - 1) / 2) * 17, n, 12, "#fff", 'font-weight="600"')); }
+  g += line(X0, c.y, X1, c.y, big ? 1 : 0.6) + line(X0, c.y + c.d, X1, c.y + c.d, big ? 1 : 0.6) + (F.wings || []).map(q => rect(q.corridor.x, q.corridor.y - 0.1, q.corridor.w, q.corridor.d + 0.1, "var(--bg)", `stroke="${ink}" stroke-width="${big ? 1 : 0.6}"`)).join("") + outline(`fill="none" stroke="${ink}" stroke-width="${big ? 1.6 : 1}"`);
+  if (big && !fit) for (const u of f.units) g += `<circle cx="${X(u.door[0])}" cy="${Y(u.door[1])}" r="4" fill="${ink}" stroke="#fff" stroke-width="1.5" pointer-events="none"/>`;
+  if (fit) g += text((X(X0) + X(X1)) / 2, 14, "Rear yard", 13) + text((X(X0) + X(X1)) / 2, H - 8, "Street, " + r1(X1 - X0) + " ft", 13); else if (big) {
     g += text((X(X0) + X(X1)) / 2, Y(c.y + c.d / 2) + 4.5, "Corridor " + r1(c.d) + " ft", 13);
     // dimension strings
     const dim = (y, xs, dir) => { xs = [...new Set(xs.map(r3))].sort((a, b) => a - b); g += `<path d="M${X(xs[0])} ${y}H${X(xs[xs.length - 1])}" stroke="var(--soft)"/>` + xs.map(x => `<path d="M${X(x) - 4} ${y + 4}l8 -8" stroke="${ink}" stroke-width="1.5"/>`).join("") + xs.slice(1).map((x, n) => L(x - xs[n]) > 26 ? text((X(x) + X(xs[n])) / 2, y + dir, r1(x - xs[n]), 13) : "").join(""); };
@@ -282,30 +272,32 @@ function sheet(f, plate, v, U, big) {
     const by = Y(full) + 18; if (f.units.some(u => u.facade === "S")) dim(by, xsOf("S"), 17); else dim(by, xsOf("S"), 17); g += text((X(X0) + X(X1)) / 2, H - 6, "Street (south), " + r1(X1 - X0) + " ft", 13);
     const dx = m[0] - 16; g += `<path d="M${dx} ${Y(yb)}V${Y(yt)}" stroke="var(--soft)"/>` + [yb, yt].map(y => `<path d="M${dx - 4} ${Y(y) + 4}l8 -8" stroke="${ink}" stroke-width="1.5"/>`).join("") + `<text transform="translate(${dx - 8} ${(Y(yb) + Y(yt)) / 2}) rotate(-90)" font-size="13" text-anchor="middle">${r1(yt - yb)} ft</text>`;
   }
-  return `<svg viewBox="0 0 ${Wd} ${r1(H)}" role="${big ? "group" : "img"}" aria-label="Floor plan" style="width:100%;${big ? "min-width:920px" : ""}"><defs><pattern id="bk-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V8" stroke="var(--line)" stroke-width="2"/></pattern></defs>${g}</svg>`;
+  return `<svg viewBox="0 0 ${Wd} ${r1(H)}" role="${big ? "group" : "img"}" aria-label="Floor plan" style="width:100%;${big && !fit ? "min-width:920px" : ""}"><defs><pattern id="bk-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V8" stroke="var(--line)" stroke-width="1"/></pattern></defs>${g}</svg>`;
 }
 
 function draw(el, ctx, focus) {
   const { v, i, out, U } = ctx, plates = v.footprint.plates, floors = out.units.floors, best = floors.reduce((a, b) => (b.to - b.from) > (a.to - a.from) ? b : a), f = floors.find(q => q.type_id === ui.floor) || best, plate = plates.find(p => p.id === f.type_id), u = f.units.find(q => q.id === ui.unit), sum = out.units.totals.all;
-  ui.floor = f.type_id; const span = q => q.from === q.to ? "Floor " + q.from : "Floors " + q.from + " to " + q.to, left = el.querySelector("[data-plan]")?.scrollLeft || 0, sw = t => `<span style="white-space:nowrap"><span style="display:inline-block;width:14px;height:14px;border:1px solid var(--ink);background:var(--${t});margin-right:6px;vertical-align:-2px"></span>${U.types[t]}</span>`;
+  ui.floor = f.type_id; const span = q => q.from === q.to ? "Floor " + q.from : "Floors " + q.from + " to " + q.to, left = el.querySelector("[data-plan]")?.scrollLeft || 0, sw = t => `<span style="white-space:nowrap"><span class="sw" style="background:var(--${t})"></span>${U.types[t]}</span>`;
   const facts = [["Units", q => q.units.totals.all], ["Points away from target mix", q => U.n(q.facts.off, 1)], ["Units with 2 or 3 bedrooms", q => q.facts.families], ["2 or 3 bedrooms with windows on two sides", q => q.facts.big], ["Corners with windows on one side only", q => q.facts.blind], ["Net area out of gross", q => U.n(q.facts.eff) + "%"], ["Different unit plans", q => q.facts.typesWide]];
-  const cards = out.options.map(q => { const on = q.key === i.option, qf = q.units.floors.find(z => z.type_id === f.type_id); return `<div class="card${on ? " on" : ""}"><h3>${OPTIONS[q.key][0]}</h3>${sheet(qf, plate, v, U, false)}<p class="grow">${OPTIONS[q.key][1]}${q.same ? ` <b>Here it gives the same plan as ${OPTIONS[q.same][0]}.</b>` : ""}</p><table>${facts.map(([n, g]) => `<tr><td>${n}</td><td>${g(q)}</td></tr>`).join("")}</table><button class="btn${on ? " main" : ""}" data-opt="${q.key}" aria-pressed="${on}">${on ? "Selected" : "Choose"}</button></div>`; }).join("");
+  const cards = out.options.map(q => { const on = q.key === i.option, qf = q.units.floors.find(z => z.type_id === f.type_id); return `<div class="card${on ? " on" : ""}"><h3>${OPTIONS[q.key][0]}</h3>${sheet(qf, plate, v, U, false)}<p class="grow">${OPTIONS[q.key][1]}${q.same ? ` <b>Here it gives the same plan as ${OPTIONS[q.same][0]}.</b>` : ""}</p><table>${facts.slice(0, 3).map(([n, g]) => `<tr><td>${n}</td><td>${g(q)}</td></tr>`).join("")}</table><details data-more="bk-facts-${q.key}"><summary>More</summary><table>${facts.slice(3).map(([n, g]) => `<tr><td>${n}</td><td>${g(q)}</td></tr>`).join("")}</table></details><button class="btn${on ? " main" : ""}" data-opt="${q.key}" aria-pressed="${on}">${on ? "Selected" : "Choose"}</button></div>`; }).join("");
   const o = out.options.find(q => q.key === i.option).facts, locks = String(i.locks).split(";").map(s => s.trim()).filter(Boolean);
   const info = u ? `<div><b>${u.id}, ${U.types[u.type]}</b><p style="font-size:15px">${U.n(u.net, 1)} sf net, ${U.n(u.front, 2)} ft of front, ${U.n(u.d - EXT - COR, 2)} ft deep inside. ${u.corner ? "Building corner. " : ""}Range ${v.unit_sizes[u.type].min}-${v.unit_sizes[u.type].max} sf, front at least ${v.min_frontage[u.type]} ft, to verify.</p></div><button class="btn" data-lock>${u.lock ? "Unlock this unit" : "Lock this unit"}</button>` : `<p style="font-size:15px">Select a unit on the plan to see its measures or lock it. A locked unit stays where it is when the rest is recalculated.</p>`;
-  const max = Math.max(1, ...T.flatMap(t => [v.unit_mix[t], sum ? out.units.totals[t] / sum * 100 : 0]));
-  el.innerHTML = `<div class="cards">${cards}</div>
+  const narrow = el.clientWidth < 700;
+  el.innerHTML = `
     <h3 class="sub">${OPTIONS[i.option][0]}: ${sum} units</h3>
     <div class="vals" role="group" aria-label="Floor">${floors.map(q => `<button class="btn${q === f ? " main" : ""}" data-floor="${q.type_id}" aria-pressed="${q === f}">${span(q)}</button>`).join("")}</div>
-    <div class="scroll" data-plan style="margin-top:14px" tabindex="0" role="group" aria-label="Plan, scrolls sideways on small screens">${sheet(f, plate, v, U, true)}</div>
-    <div class="vals" style="gap:6px 18px;margin-top:10px;font-size:14px">${T.map(sw).join("")}<span><svg width="22" height="10" style="display:inline-block;vertical-align:0"><path d="M1 5H21" stroke="var(--ink)" stroke-width="4" stroke-dasharray="3 2"/></svg> Bath and kitchen wall</span></div>
+    <div class="scroll" data-plan style="margin-top:14px" tabindex="0" role="group" aria-label="Floor plan">${sheet(f, plate, v, U, true, narrow ? el.clientWidth : 0)}</div>
+    <div class="vals" style="gap:6px 18px;margin-top:10px;font-size:14px">${T.map(sw).join("")}${narrow ? "" : "<span>\u2605 Corner unit</span><span>\u25CF Door to corridor</span><span>Number: net sf</span>"}</div>
     <div class="bar" style="background:var(--fill);border-radius:12px;padding:12px 16px;justify-content:space-between"><div style="display:contents">${info}</div>${locks.length ? `<button class="btn" data-free>Unlock all (${locks.length})</button>` : ""}</div>
-    <h3 class="sub">Target and result</h3><div class="scroll"><table><thead><tr><th>Unit</th><th style="width:34%">Share</th><th>Target</th><th>Result</th><th>Units</th></tr></thead><tbody>${T.map(t => { const a = sum ? out.units.totals[t] / sum * 100 : 0; return `<tr><td>${U.types[t]}</td><td><div style="position:relative;height:20px;margin-top:2px"><div style="position:absolute;inset:3px auto 3px 0;width:${a / max * 96}%;background:var(--${t});border:1px solid var(--ink)"></div><div style="position:absolute;top:0;bottom:0;left:${v.unit_mix[t] / max * 96}%;width:3px;background:var(--ink)"></div></div></td><td>${U.n(v.unit_mix[t], 1)}%</td><td>${U.n(a, 1)}%</td><td>${out.units.totals[t]}</td></tr>`; }).join("")}</tbody></table></div>
-    <p class="note">The upright line is the target. ${o.uw || o.ww ? `Above the setback, ${o.uh} of ${o.uw} street side walls and ${o.wh} of ${o.ww} bath and kitchen walls sit over one below. ` : ""}Rear units repeat on every floor, so their walls and wet walls stack. Net area leaves out 1 ft outside walls, 8 in walls between units and 6 in at corridor and cores: sketch thicknesses, to verify.</p>`;
+    <h3 class="sub">Other ways to divide it</h3><div class="cards">${cards}</div>
+    <h3 class="sub">Unit mix by floor</h3><div class="scroll"><table class="num1" style="min-width:560px"><thead><tr><th>Floor</th><th>Plan</th>${T.map(t => `<th>${U.types[t]}</th>`).join("")}<th>Units</th><th>Net sf</th><th>Avg sf</th></tr></thead><tbody>${floors.map((q, k) => { const net = q.units.reduce((a, u) => a + u.net, 0), n = q.units.length; return `<tr><td>${q.from === q.to ? q.from : q.from + "-" + q.to}</td><td>${String.fromCharCode(65 + k)}</td>${T.map(t => `<td>${q.units.filter(u => u.type === t).length}</td>`).join("")}<td>${n}</td><td>${U.n(net)}</td><td>${n ? U.n(net / n) : ""}</td></tr>`; }).join("")}<tr class="sum"><td>Total</td><td></td>${T.map(t => `<td>${out.units.totals[t]}</td>`).join("")}<td>${sum}</td><td>${U.n(o.net)}</td><td>${sum ? U.n(o.net / sum) : ""}</td></tr></tbody></table></div>
+    <h3 class="sub">Total by unit type against the request</h3><div class="scroll"><table class="num1" style="min-width:600px"><thead><tr><th>Type</th><th>Units</th><th>Share</th><th>Net sf</th><th>Avg sf</th><th>Range sf</th><th>Requested</th><th>Difference</th></tr></thead><tbody>${T.map(t => { const n = out.units.totals[t], A = floors.flatMap(q => q.units.filter(u => u.type === t).map(u => [u.net, q.to - q.from + 1])), net = A.reduce((a, q) => a + q[0] * q[1], 0), ns = A.map(q => q[0]), want = Math.round(v.unit_mix[t] * sum / 100), d = n - want; return `<tr><td>${sw(t)}</td><td>${n}</td><td>${sum ? U.n(n / sum * 100, 1) : 0}%</td><td>${U.n(net)}</td><td>${n ? U.n(net / n) : ""}</td><td>${n ? U.n(Math.min(...ns)) + "-" + U.n(Math.max(...ns)) : ""}</td><td>${want}</td><td>${d > 0 ? "+" : ""}${d}</td></tr>`; }).join("")}</tbody></table></div>
+    <p class="note">Each row is one floor plan; its counts are for one floor. ${o.uw || o.ww ? `Above the setback, ${o.uh} of ${o.uw} street side walls and ${o.wh} of ${o.ww} bath and kitchen walls sit over one below. ` : ""}Rear units repeat on every floor, so their walls and wet walls stack. Net area leaves out 1 ft outside walls, 8 in walls between units and 6 in at corridor and cores: sketch thicknesses, to verify.</p>`;
   const box = el.querySelector("[data-plan]"); box.scrollLeft = left; const on = (q, fn) => el.querySelectorAll(q).forEach(b => { b.onclick = () => fn(b); });
   on("[data-opt]", b => ctx.set("option", b.dataset.opt)); on("[data-floor]", b => { ui.floor = b.dataset.floor; draw(el, ctx, `[data-floor="${ui.floor}"]`); });
   on("[data-unit]", b => { ui.unit = ui.unit === b.dataset.unit ? "" : b.dataset.unit; draw(el, ctx, `[data-unit="${b.dataset.unit}"]`); });
   el.querySelectorAll("[data-unit]").forEach(b => { b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.onclick(); } }; });
-  on("[data-lock]", () => ctx.set("locks", u.lock ? locks.filter(l => l !== u.lock).join("; ") : [...locks, `${u.group}/${u.strip}:${u.type}:${r3(u.x - v.footprint.strips.find(s => s.id === u.strip).x)}:${u.w}`].join("; ")));
+  on("[data-lock]", () => ctx.set("locks", u.lock ? locks.filter(l => l !== u.lock).join("; ") : [...locks, `${u.group}/${u.strip}:${u.type}:${r3(u.at - (q => q.turn ? q.y : q.x)(v.footprint.plates.find(p => p.id === u.group).strips.find(s => s.id === u.strip)))}:${u.long}`].join("; ")));
   on("[data-free]", () => ctx.set("locks", ""));
-  if (focus) el.querySelector(focus)?.focus({ preventScroll: true });
+  Linked.panel(el, { ...ctx, stage: 'blocking' }); if (focus) el.querySelector(focus)?.focus({ preventScroll: true });
 }

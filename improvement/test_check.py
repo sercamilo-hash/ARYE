@@ -47,6 +47,12 @@ class GateTest(unittest.TestCase):
                 (self.root / "note.md").write_text(text, encoding="utf-8")
                 self.assertCaught(label)
 
+    def test_page_changed_after_its_critique(self):
+        source = self.root / "tools/all/macro-artifact/src"
+        source.mkdir(parents=True)
+        (source / "shell.html").write_text("new", encoding="utf-8")
+        self.assertCaught("critique-artifact")
+
     def test_judges_cannot_edit(self):
         for name in ("quality-control", "architect-critic", "measurer", "zoning-intake"):
             with self.subTest(name):

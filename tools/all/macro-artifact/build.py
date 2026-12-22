@@ -20,11 +20,12 @@ def build():
     page = (HERE / "src/shell.html").read_text(encoding="utf-8")
     page = fill(page, "PROCESS", process)
     page = fill(page, "CRITIQUE", json.loads(critique.read_text(encoding="utf-8")) if critique.exists() else [])
-    modules = []
+    wrap = lambda text: "<script>{\n" + text.replace("</script", "<\\/script") + "\n}</script>"
+    modules = [wrap(p.read_text(encoding="utf-8")) for p in sorted((HERE / "src/lib").glob("*.js"))]
     for stage in process["stages"]:
         source = HERE / f"src/stages/{stage['id']}.js"
         if source.exists():
-            modules.append("<script>{\n" + source.read_text(encoding="utf-8").replace("</script", "<\\/script") + "\n}</script>")
+            modules.append(wrap(source.read_text(encoding="utf-8")))
         else:
             print("Missing module:", stage["id"], file=sys.stderr)
     return page.replace("/*STAGES*/", "\n".join(modules))

@@ -18,6 +18,8 @@ From the repository folder:
     node tools/all/macro-artifact/test.js
     python3 -B tools/all/macro-artifact/test_apply_stage.py
 
+Before publishing, look at it: `node tools/all/macro-artifact/review.js page.html shots` measures every screen and is the first step of the skill `critique-artifact`.
+
 Optional, with Playwright installed. It uses the page as a person would, on a phone and on a computer:
 
     node tools/all/macro-artifact/test_ui.js page.html
@@ -34,8 +36,15 @@ A stage with a point the critic marked "Blocks" asks for a written reason before
 ## What you get
 - `page.html`: one file. It keeps your work in that browser only.
 - `changes.json`: the elements that are new, changed or removed since the last time.
+- A PDF of the zoning analysis (Zoning analysis, **Save as PDF**), 11 x 17, with every unconfirmed value marked TO VERIFY.
+- The sheets of each stage, created in Revit with number, title and view.
 - One line from Revit, such as `all: 0 created, 38 updated, 0 removed, 0 errors.` One Undo in Revit reverts it.
-- `test.js` worked if no line starts with `FAIL` and it ends with `34 passed`; `test_apply_stage.py` ends with `OK`; `test_ui.js` ends with `all passed`.
+- `test.js` worked if no line starts with `FAIL` and it ends with `41 passed`; `test_apply_stage.py` ends with `OK`; `test_ui.js` ends with `all passed`.
+
+## Publish it on the web
+`vercel.json` in the root of the repository builds the page for Vercel. There it asks the city databases directly, so it needs no saved map. Import the repository in Vercel, choose this branch, and turn on Deployment Protection if only the office should open it. Projects stay in each browser; never add project files to the repository.
+
+Where a page cannot ask the city, put next to it a folder `city` made by `tools/lot/city-map`. Cards of real projects can be placed in a folder `projects` with an `index.json`, only in a private copy.
 
 ## If it fails
 - "Missing module": a stage in `process/stages.json` has no file in `src/stages/`.
@@ -51,7 +60,7 @@ On 2026-12-22, with the invented project:
 
 NOT tested:
 - `apply_stage.py` has not run inside Revit, and the call through an MCP does not exist yet. Try it first on a copy of a model.
-- Lots that are not rectangles are not solved; the page shows a failing check. On a corner lot the building steps back only from the main street; the other street shows a failing check.
+- On a corner lot the upper floors step back only from the main street; the other street shows a failing check. Only one building per lot.
 - Code values (FAR, heights, unit sizes, egress) are not verified against their sources.
 
-Units arrive in Revit as areas, and buildings and cores as masses. Walls, floors and rooms are not created.
+Units arrive in Revit as areas, and buildings and cores as masses. Walls, floors and rooms are not created. Sections and elevations on sheets are empty views until a person places them.

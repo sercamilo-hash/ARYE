@@ -2,10 +2,10 @@ const num = (label, unit, min, max, step, value) => ({ label, unit, type: "numbe
 const T = ["studio", "br1", "br2", "br3"], OFFICE = "Office assumption, to verify", TEAM = "Team analysis, to verify";
 
 ArYe.stage("feasibility", {
-  intro: "How much can be built, and what stops it from being more. Only the target area, the floors and the unit estimate go to the next stages.",
+  intro: "How much can be built, and what stops it from being more. The floor heights set here are used by every later stage.",
   inputs: {
-    ground: num("Ground floor height, estimate", "ft", 9, 20, 0.5, 15),
-    typical: num("Typical floor height, estimate", "ft", 9, 14, 0.25, 10),
+    ground: num("Ground floor height", "ft", 9, 20, 0.25, 15),
+    typical: num("Typical floor height", "ft", 8.5, 14, 0.25, 10),
     plate: num("Share of the permitted floor that is built", "%", 40, 100, 1, 85),
     counted: num("Gross area that counts as ZFA", "%", 80, 100, 1, 95),
     net: num("Gross area inside units", "%", 50, 90, 1, 64)
@@ -27,13 +27,13 @@ ArYe.stage("feasibility", {
     const governs = hold >= limit - 1 ? "far" : open >= limit - 1 ? "yards" : "height";
     const inside = target / (i.counted / 100) * i.net / 100, mean = q => T.reduce((a, t) => a + q(v.unit_sizes[t]), 0) / 4, units = q => Math.floor(inside / mean(q));
     return {
-      target_area: target, floor_estimate: count, unit_estimate: units(x => (x.min + x.max) / 2),
+      target_area: target, floor_heights: { ground: i.ground, typical: i.typical }, floor_estimate: count, unit_estimate: units(x => (x.min + x.max) / 2),
       range: [units(x => x.max), units(x => x.min)], average: mean(x => (x.min + x.max) / 2), governs, spread, limit, hold, open, allowed, floors, inside,
       checks: [
         { rule: "Target ZFA is within the FAR", measured: U.n(target) + " sf", limit: U.n(limit) + " sf", ok: target <= limit + 1, source: TEAM },
         { rule: "Height and yards leave room for all the FAR", measured: U.n(hold) + " sf fits", limit: U.n(limit) + " sf", ok: hold >= limit - 1, source: `${TEAM}. ${OFFICE} for floor height and size` },
         { rule: "Top floor is under the maximum height", measured: count ? U.n(top(count), 2) + " ft" : "No floor fits", limit: v.max_height + " ft", ok: count > 0 && top(count) <= v.max_height + eps, source: TEAM },
-        { rule: "Maximum number of units (density)", measured: `${units(x => (x.min + x.max) / 2)} estimated`, limit: "Missing from the analysis", ok: null, source: "ZR section missing" },
+        { rule: "Maximum number of units (density)", measured: `${units(x => (x.min + x.max) / 2)} estimated`, limit: v.max_units ? v.max_units + " units" : "Missing from the zoning sheet", ok: v.max_units ? units(x => (x.min + x.max) / 2) <= v.max_units : null, source: "ZR 23-52, zoning sheet" },
         { rule: "Floor heights and percentages used here", measured: `${i.plate}% built, ${i.counted}% counted, ${i.net}% inside units`, limit: "", ok: null, source: OFFICE }
       ]
     };

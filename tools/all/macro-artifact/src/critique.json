@@ -1,19 +1,27 @@
 [
   {
-    "stage": "concept",
-    "where": "Floors 9 and 10, upper volume",
-    "what": "The corridor takes the whole sunny street side. All 10 units up here face north, and only 52% of each floor is net unit area, against 71% on floors 2 to 8.",
-    "severity": "Fix",
-    "cause": "concept",
-    "fix": "Move the street wall back 10 ft and measure the upper setback from the front line. The page then gives 9 floors instead of 10 with the same 106 units, on both sides at the top. The rear yard drops from 42 to 32 ft. The team must first confirm that zoning allows this reading; Massing shows a failing check until then."
+    "stage": "mix",
+    "where": "All 106 units",
+    "what": "No size rule is chosen. The page compares each unit with 400, 575, 775 and 950 sf, but ZR 27-16 asks for an average of the affordable units of each type. The averages drawn are 327, 522, 705 and 921 sf, and no unit is marked affordable yet.",
+    "severity": "Blocks",
+    "cause": "rules",
+    "fix": "Choose the size rule, and have a person confirm how it is measured. If every unit must reach the minimum, 92 units fit, 14 fewer."
   },
   {
     "stage": "concept",
-    "where": "Floor 1, street side",
-    "what": "The entrance and the service rooms have a place, but the two ends of the street front, 40 and 42 ft wide, are common rooms with no use decided. Every room size is an office assumption, to verify.",
+    "where": "Floors 9 and 10",
+    "what": "The corridor takes all 188 ft of the sunny side. All 10 units up here face north, and only 52% of each floor is net unit area.",
     "severity": "Fix",
     "cause": "concept",
-    "fix": "Decide what faces the street at each end, for example a community room or an office, and confirm the room sizes. Then set their widths in Concept."
+    "fix": "Add a dormer 72.5 ft wide that starts 115.5 ft from the west wall: 112 units instead of 106 and 98,047 sf instead of 94,569, with units on the sunny side. Part of the terrace is lost."
+  },
+  {
+    "stage": "blocking",
+    "where": "East end, N16 and S16",
+    "what": "The east side is 12 ft from the lot line, so windows there are extra light and cannot be the ones a room needs by law (20 ft, ZR 23-372, to verify).",
+    "severity": "Fix",
+    "cause": "concept",
+    "fix": "Open 20 ft at the side: 108 units and 96,145 sf, with an 11th floor at the height limit. Or keep 12 ft and put every required window on the street or the yard."
   },
   {
     "stage": "concept",
@@ -21,23 +29,15 @@
     "what": "The corridor is 188 ft long with one window, at the east end. From the west end it is 94 ft to the elevators, and the last 30 ft is a dead end with no daylight.",
     "severity": "Fix",
     "cause": "concept",
-    "fix": "Compare Two end cores before approving. The page gives the same 106 units, no dead end and an 81 ft walk to an elevator, and the west core takes the corner that has no side windows. In exchange each end has only one elevator, the good rear corner on the east is lost, and the longest walk from a unit door to a stair grows from 57 to 82 ft. The code limits are not loaded, to verify."
+    "fix": "Compare Two end cores: the same 106 units, no dead end and 81 ft to an elevator. Each end then has one elevator, and the longest walk to a stair grows from 57 to 82 ft."
   },
   {
-    "stage": "mix",
-    "where": "All 106 units, every type",
-    "what": "The program is UAP, but every unit is drawn below the UAP minimum loaded in the rules (ZR 27-16, to verify). Studios are at most 350 sf against 400, 1 bedrooms 550 against 575, 2 bedrooms 706 against 775, and 3 bedrooms 929 against 950.",
-    "severity": "Blocks",
-    "cause": "rules",
-    "fix": "Choose the size rule first, and confirm how each rule measures area. If UAP applies, the same building with 34 ft beyond the end stairs fits 92 units, 2.4 points from the mix. That is 14 fewer units."
-  },
-  {
-    "stage": "blocking",
-    "where": "West end: N01 on floors 1 to 10, S01 on floors 2 to 8",
-    "what": "These are corner units with windows on one side only, because the west wall is on the lot line. S01 must fit a living room and 3 bedrooms along 39 ft of street wall. The other 3 bedrooms, N05, has 38 ft between a stair and the trash room, all facing north.",
+    "stage": "concept",
+    "where": "Floor 1, street side",
+    "what": "The two ends of the street front are common rooms with no use decided, 82 ft in total.",
     "severity": "Fix",
     "cause": "concept",
-    "fix": "Test the open side on the west, where the neighbor is 35 ft tall, not 55 ft as on the east. The count stays at 106, but the east end then has no side windows. Or choose 3 bedrooms at the corners: the total drops to 102 and moves 5.2 points from the mix. Whether windows count at 12 ft from the lot line is to verify."
+    "fix": "Give each end a use that faces the street, for example a community room or an office. No area is lost."
   },
   {
     "stage": "massing",
@@ -45,6 +45,6 @@
     "what": "The front is one flat wall, 188 ft long and 85 ft high, between neighbors of 35 and 55 ft. On the west, a wall without windows rises 50 ft above the neighbor.",
     "severity": "Preference",
     "cause": "concept",
-    "fix": "Break the front with a recess above the entrance, in line with the walls of S09, and give the west wall a designed finish. The recess costs some floor area on every floor it crosses."
+    "fix": "Break the front with a recess above the entrance and give the west wall a designed finish. The recess costs some floor area on every floor it crosses."
   }
 ]

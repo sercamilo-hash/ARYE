@@ -22,10 +22,10 @@ function massing(v, i) {
   v = withLot(v);
   const SRC = 'Zoning analysis, to verify', plan = new Map(), checks = [], add = (rule, measured, limit, ok, source) => checks.push({ rule, measured, limit, ok, source });
   // A floor laid out in Blocking wins over the first volume from Concept.
-  for (const f of v.first_volume) for (let n = f.from; n <= f.to; n++) plan.set(n, { id: 'open-' + two(f.from), ring: f.ring, laid: false, gross: areaOf(f.ring) });
-  for (const f of v.typical_floors) for (let n = f.from; n <= f.to; n++) plan.set(n, { id: String(f.id), ring: f.ring, laid: true, gross: areaOf(f.ring), said: f.gross, height: f.height });
-  // Concept owns the floor heights; they arrive through Blocking. Here a person can only try others, and a check says so.
-  const own = i.heights === 'own', tall = n => { const h = n === 1 ? i.ground_height : i.typical_height, given = plan.get(n)?.height; return !own && Number.isFinite(given) ? given : h };
+  for (const f of v.first_volume) for (let n = f.from; n <= f.to; n++) plan.set(n, { id: 'open-' + two(f.from), ring: f.ring, plain: f.plain, laid: false, gross: areaOf(f.ring) });
+  for (const f of v.typical_floors) for (let n = f.from; n <= f.to; n++) plan.set(n, { id: String(f.id), ring: f.ring, plain: f.plain, laid: true, gross: areaOf(f.ring), said: f.gross, height: f.height });
+  // Feasibility owns the floor heights; Concept already used them for the floors it laid out.
+  const tall = n => plan.get(n)?.height ?? (n === 1 ? v.floor_heights.ground : v.floor_heights.typical);
   const nums = [...plan.keys()].sort((a, b) => a - b), top = nums.at(-1) || 0, floors = [];
   let z = 0; const base0 = []; for (let n = 1; n <= top; n++) { const h = tall(n), f = plan.get(n); base0.push(r3(z)); if (f) floors.push({ n, z0: r3(z), z1: r3(z + h), ...f }); z += h }
   const gaps = top - floors.length, height = r3(z), base = v.setbacks.base_height;
@@ -41,25 +41,25 @@ function massing(v, i) {
     else add(`Zoning floor area against FAR ${v.far}`, `${U.n(zfa)} sf`, 'Permitted area does not reach this stage', null, SRC);
     add('Height to the roof', U.n(height, 2) + ' ft', U.n(v.max_height, 2) + ' ft', height <= v.max_height + 1e-6, SRC);
     // Setback above the base, measured from the street wall that is actually built below it.
-    const low = floors.filter(f => f.z1 <= base + 1e-6), high = floors.filter(f => f.z1 > base + 1e-6), front = f => Math.min(...f.ring.map(dist)), wall = low.length ? Math.min(...low.map(front)) : null;
+    const low = floors.filter(f => f.z1 <= base + 1e-6), high = floors.filter(f => f.z1 > base + 1e-6), plain = f => f.plain || f.ring, front = f => Math.min(...plain(f).map(dist)), wall = low.length ? Math.min(...low.map(front)) : null;
     if (high.length && wall === null) add('Street wall at or below the base height', `First floor already reaches ${U.n(high[0].z1, 2)} ft`, base + ' ft', false, SRC);
     else if (high.length) { const got = r3(Math.min(...high.map(front)) - wall); add(`Front setback above ${U.n(base, 2)} ft on ${v.boundary?.streets[0]?.name || 'the street'}, floor${high.length > 1 ? 's' : ''} ${high[0].n}${high.length > 1 ? '-' + top : ''}`, U.n(got, 2) + ' ft behind the street wall', U.n(v.setbacks.upper, 2) + ' ft', got >= v.setbacks.upper - E, SRC) }
     else add(`Front setback above ${U.n(base, 2)} ft`, `Not needed: roof at ${U.n(height, 2)} ft`, U.n(v.setbacks.upper, 2) + ' ft', true, SRC);
+    if (high.some(f => f.plain)) add('Dormers in the setback', 'Measured in Concept', '40% of the street wall, or 60% less 1% a foot', null, 'ZR 23-413, to verify');
     // The other streets and the side lot lines, one by one.
     for (const q of v.setbacks.sides || []) {
       const all = Math.min(...floors.map(f => off(q, f.ring)));
       if (q.street ? q.need > 0 : q.side !== 'N' && q.need > 0) add(q.street ? `Front yard on ${q.street}` : `Side yard, ${q.side === 'E' ? 'east' : 'west'}`, U.n(all, 2) + ' ft', U.n(q.need, 2) + ' ft', all >= q.need - E, SRC);
-      if (q.street && q.side !== 'S' && q.upper > 0 && high.length && low.length) { const got = r3(Math.min(...high.map(f => off(q, f.ring))) - Math.min(...low.map(f => off(q, f.ring)))); add(`Front setback above ${U.n(base, 2)} ft on ${q.street}`, U.n(got, 2) + ' ft behind the street wall', U.n(q.upper, 2) + ' ft', got >= q.upper - E, SRC) }
+      if (q.street && q.side !== 'S' && q.upper > 0 && high.length && low.length) { const got = r3(Math.min(...high.map(f => off(q, plain(f)))) - Math.min(...low.map(f => off(q, f.ring)))); add(`Front setback above ${U.n(base, 2)} ft on ${q.street}`, U.n(got, 2) + ' ft behind the street wall', U.n(q.upper, 2) + ' ft', got >= q.upper - E, SRC) }
     }
     if (v.boundary) {
-      const depth = Math.max(...v.boundary.ring.map(dist)), yard = r3(depth - Math.max(...floors.flatMap(f => f.ring.map(dist))));
+      const depth = v.setbacks.sides?.[2]?.at ?? Math.max(...v.boundary.ring.map(dist)), yard = r3(depth - Math.max(...floors.flatMap(f => f.ring.map(dist))));
       add('Rear yard', U.n(yard, 2) + ' ft', U.n(v.setbacks.rear, 2) + ' ft', yard >= v.setbacks.rear - E, SRC);
       add('Every floor inside the lot', floors.filter(f => !within(f.ring, v.boundary.ring)).length + ' outside', 'None', floors.every(f => within(f.ring, v.boundary.ring)), 'Lot boundary');
     } else add('Rear yard', 'Needs the lot boundary, which does not reach this stage', U.n(v.setbacks.rear, 2) + ' ft', null, SRC);
     const over = floors.filter((f, k) => k && !within(f.ring, floors[k - 1].ring));
     add('Every floor stands on the floor below', over.length ? 'Floor ' + over.map(f => f.n).join(', ') + ' overhangs' : `${floors.length} floors compared`, 'No overhang', !over.length, 'Measured on the volume');
-    const other = v.typical_floors.filter(f => Number.isFinite(f.height) && [f.from, f.to].some(n => Math.abs(f.height - tall(n)) > E)), wrong = floors.filter(f => f.laid && Math.abs(f.gross - f.said) > 1);
-    if (other.length) add('Floor heights match the earlier stages', other.map(f => `floors ${f.from}-${f.to}: ${f.height} ft there`).join('; '), `${i.ground_height} ft ground, ${i.typical_height} ft typical here`, false, 'Concept and Blocking');
+    const wrong = floors.filter(f => f.laid && Math.abs(f.gross - f.said) > 1);
     if (wrong.length) add('Floor area matches Blocking', wrong.length + ' floors differ', 'Within 1 sf', false, 'Measured on the outline');
     const open = floors.filter(f => !f.laid); if (open.length) add('Floors without a unit layout', open.map(f => f.n).join(', '), 'Lobby and common floors only', null, 'A person confirms what they hold');
     add('Bulkhead, parapet and mechanical space', '', '', null, 'Not modelled yet');
@@ -79,7 +79,7 @@ function axon(volume, o) {
   const b = box(pts), pad = 10, tag = o.levels ? 74 : 0, s = Math.min((o.width - 2 * pad - tag) / (b.x1 - b.x0), 470 / (b.y1 - b.y0)), W = o.width, H = (b.y1 - b.y0) * s + 2 * pad, ox = (W - tag - (b.x1 - b.x0) * s) / 2 - b.x0 * s;
   const T = (x, y, z) => { const p = P(x, y, z); return (p[0] * s + ox).toFixed(1) + ',' + ((p[1] - b.y0) * s + pad).toFixed(1) };
   const poly = (q, fill, more = '') => `<polygon points="${q.map(p => T(...p)).join(' ')}" fill="${fill}" stroke="var(--ink)" stroke-width="1.2" stroke-linejoin="round" ${more}/>`, line = (q, more) => `<polyline points="${q.map(p => T(...p)).join(' ')}" fill="none" ${more}/>`;
-  const limit = 'stroke="var(--blue)" stroke-width="1.8" stroke-dasharray="7 4"', main = box(volume.flatMap(q => q.ring)); let g = '';
+  const limit = 'stroke="var(--ink)" stroke-width="1.8" stroke-dasharray="7 4"', main = box(volume.flatMap(q => q.ring)); let g = '';
   // Neighbours behind are drawn as blocks; those in front only as footprints, so they never cover the building.
   const middle = r => r.ring.reduce((t, p) => t + p[0] + p[1], 0) / r.ring.length;
   for (const n of [...(o.around || [])].sort((a, c) => middle(c) - middle(a))) {
@@ -96,7 +96,7 @@ function axon(volume, o) {
       const south = Math.abs(c[0] - a[0]) > Math.abs(c[1] - a[1]);
       g += poly([[...a, q.z0], [...c, q.z0], [...c, q.z1], [...a, q.z1]], south ? 'var(--mass1)' : 'var(--mass2)');
       if (o.units) for (const f of o.units.floors) for (let k = Math.max(f.from, q.from); k <= Math.min(f.to, q.to); k++) for (const w of f.units) if (w.facade === (south ? 'S' : 'W') && Math.abs(south ? w.y - a[1] : w.x - a[0]) < 3) {
-        const [p, r] = south ? [[w.x, a[1]], [w.x + w.w, a[1]]] : [[a[0], w.y], [a[0], w.y + w.d]], za = zs[k - q.from], zb = zs[k - q.from + 1]; g += `<polygon points="${[[...p, za], [...r, za], [...r, zb], [...p, zb]].map(t => T(...t)).join(' ')}" fill="var(--${w.type})" stroke="var(--bg)" stroke-width=".8"/>` }
+        const [p, r] = south ? [[w.x, a[1]], [w.x + w.w, a[1]]] : [[a[0], w.y], [a[0], w.y + w.d]], za = zs[k - q.from], zb = zs[k - q.from + 1]; g += `<polygon points="${[[...p, za], [...r, za], [...r, zb], [...p, zb]].map(t => T(...t)).join(' ')}" fill="var(--${w.type})" stroke="var(--unit)" stroke-width=".6"/>` }
       zs.slice(1, -1).forEach(z => g += line([[...a, z], [...c, z]], 'stroke="var(--ink)" stroke-width=".7" opacity=".55"'));
       g += poly([[...a, q.z0], [...c, q.z0], [...c, q.z1], [...a, q.z1]], 'none', 'class="edge"') });
     g += poly(q.ring.map(p => [...p, q.z1]), 'var(--bg)', 'class="edge"') + '</g>';
@@ -108,7 +108,7 @@ function axon(volume, o) {
     zs.forEach((z, k) => { const q = k ? volume.find(w => w.z1 === z) : q0, c = k ? q.ring.reduce((m, p) => p[0] - p[1] > m[0] - m[1] ? p : m) : corner, [x, y] = T(...c, z).split(',').map(Number); if (last - y < 15) return; last = y; g += `<path d="M${x + 3} ${y}H${W - tag + 10}" stroke="var(--soft)"/><text x="${W - 4}" y="${y + 4.5}" font-size="13" text-anchor="end" style="paint-order:stroke;stroke:var(--bg);stroke-width:5px">${z ? '+' + U.n(z, 1) : '0'} ft</text>` }) }
   return `<svg viewBox="0 0 ${W} ${H.toFixed(1)}" role="img" aria-label="${U.esc(o.label)}">${g}</svg>`;
 }
-ArYe.axon = axon;
+ArYe.axon = axon; ArYe.envelopeOf = (...a) => envelopeOf(...a);
 
 function envelopeOf(v, volume) {
   const b = box((v.boundary?.ring) || volume.flatMap(q => q.ring)), s = v.setbacks, lot = !!v.boundary;
@@ -133,19 +133,16 @@ function section(v, out, width) {
     g += `<path d="M${X(q.b)} ${y}H${end + 8}" stroke="var(--line)"/>`; if (last - y < 15) return; last = y;
     g += txt(end + 14, y + 4.5, l.name.replace('Floor ', ''), 'start', 'font-weight="600" ' + red) + txt(W - 2, y + 4.5, `${l.elevation ? '+' : ''}${U.n(l.elevation, 2)} ft`, 'end', red);
   });
-  g += `<path d="M${X(e.y0)} ${Y(0)}V${Y(e.base)}H${X(e.y0 + e.upper)}V${Y(e.top)}H${X(e.y1)}V${Y(0)}" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-dasharray="8 5"/>`;
-  const tag = (z, x) => `<path d="M${L - 4} ${Y(z)}H${x}" stroke="var(--blue)" stroke-dasharray="2 4"/>` + txt(L - 8, Y(z) + 4.5, U.n(z, 1) + ' ft', 'end', 'style="fill:var(--blue)"');
+  g += `<path d="M${X(e.y0)} ${Y(0)}V${Y(e.base)}H${X(e.y0 + e.upper)}V${Y(e.top)}H${X(e.y1)}V${Y(0)}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="8 5"/>`;
+  const tag = (z, x) => `<path d="M${L - 4} ${Y(z)}H${x}" stroke="var(--ink)" stroke-dasharray="2 4"/>` + txt(L - 8, Y(z) + 4.5, U.n(z, 1) + ' ft', 'end', 'style="fill:var(--ink)"');
   g += tag(e.top, X(e.y0 + e.upper)) + (Math.abs(Y(e.base) - Y(e.top)) < 15 ? '' : tag(e.base, X(e.y0)));
   g += txt(X(x0), Y(0) + 19, 'Street', 'start') + txt(end, Y(0) + 19, e.lot ? U.n(back - e.y1, 1) + ' ft yard' : 'Rear', 'end');
   return `<svg viewBox="0 0 ${W} ${H.toFixed(1)}" role="img" aria-label="Section through the building, the permitted envelope and the levels">${g}</svg>`;
 }
 
 ArYe.stage('massing', {
-  intro: 'Confirm the volume. The page stacks the floors, measures them against the permitted envelope and lists the Revit levels.',
+  intro: 'Push and pull the building until it works. The page stacks the floors, measures them against the permitted envelope and lists the Revit levels.',
   inputs: {
-    heights: { label: 'Floor heights', type: 'select', options: [['concept', 'As in Concept'], ['own', 'Try others here']], value: 'concept' },
-    ground_height: { label: 'Ground floor height', unit: 'ft', type: 'number', min: 9, max: 18, step: 0.25, value: 15, show: i => i.heights === 'own' },
-    typical_height: { label: 'Typical floor height', unit: 'ft', type: 'number', min: 8.5, max: 12, step: 0.25, value: 10, show: i => i.heights === 'own' }
   },
   compute: massing,
   // Level ids follow the floor number, so apply_stage.py finds the level of any unit.
@@ -163,13 +160,10 @@ ArYe.stage('massing', {
     const { i, out } = ctx, v = withLot(ctx.v), s = out.sum;
     if (!out.volume.length) { el.innerHTML = '<p>There are no floors to stack. Check Concept and Blocking.</p>'; return }
     const left = v.max_height - s.height;
-    const same = out.hold ? `<div class="alert"><b>Not sent to Revit while the heights differ from Concept.</b><div class="bar"><button class="btn" data-heights>Use these heights in Concept</button></div></div>` : '';
-    el.innerHTML = same + `<style>.mz-two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;margin-top:18px;align-items:end}.mz-two figure{margin:0}.mz-two figcaption{font-size:14px;color:var(--soft);margin-top:10px}@media(max-width:820px){.mz-two{grid-template-columns:minmax(0,1fr)}}</style>
-      <div class="facts"><span><b>${s.floors}</b>floors</span><span><b>${U.n(s.height, 2)} ft</b>${left >= 0 ? `to the roof, ${U.n(left, 2)} ft below the limit` : `<span class="bad">to the roof, ${U.n(-left, 2)} ft over the limit</span>`}</span><span><b>${U.n(s.zfa)} sf</b>ZFA, from ${U.n(s.gross)} sf gross</span></div>
-      <div class="mz-two"><figure><div class="ax"></div><figcaption>Seen from the south west.</figcaption></figure><figure><div class="se"></div><figcaption>Section from street to rear, with the Revit levels.</figcaption></figure></div>
-      <div class="legend"><span><svg width="26" height="8" style="display:inline-block;margin-right:6px" aria-hidden="true"><path d="M0 4H26" stroke="var(--blue)" stroke-width="2.5" stroke-dasharray="7 4"/></svg>${v.boundary ? 'Permitted envelope' : 'Height limits, drawn over the building footprint'}, to verify</span></div>`;
-    const give = el.querySelector('[data-heights]'); if (give) give.onclick = () => ctx.setIn({ concept: { ground_h: i.ground_height, floor_h: i.typical_height }, massing: { heights: 'concept' } }, 'Heights moved to Concept');
-    const draw = () => { const a = el.querySelector('.ax'), b = el.querySelector('.se'); if (!a?.clientWidth) return; a.innerHTML = axon(out.volume, { width: a.clientWidth, label: 'Axonometric of the building', levels: out.levels, lot: v.boundary?.ring, envelope: envelopeOf(v, out.volume) }); b.innerHTML = section(v, out, b.clientWidth) };
-    draw(); let w = el.clientWidth; new ResizeObserver(() => { if (el.isConnected && Math.abs(w - el.clientWidth) > 1) { w = el.clientWidth; draw() } }).observe(el);
+    el.innerHTML = `<div class="facts"><span><b>${s.floors}</b>floors</span><span><b>${U.n(s.height, 2)} ft</b>${left >= 0 ? `to the roof, ${U.n(left, 2)} ft below the limit` : `<span class="bad">to the roof, ${U.n(-left, 2)} ft over the limit</span>`}</span><span><b>${U.n(s.gross)} sf</b>gross</span></div>
+      <div><figure style="margin:18px 0 0"><div class="se"></div><figcaption>Section from street to rear, with the Revit levels.</figcaption></figure></div>
+      <div class="legend"><span><svg width="26" height="8" style="display:inline-block;margin-right:6px" aria-hidden="true"><path d="M0 4H26" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="7 4"/></svg>${v.boundary ? 'Permitted envelope' : 'Height limits, drawn over the building footprint'}, to verify</span></div>`;
+    const draw = () => { const b = el.querySelector('.se'); if (!b?.clientWidth) return; b.innerHTML = section(v, out, b.clientWidth) };
+    draw(); Linked.panel(el, { ...ctx, stage: 'massing' }); let w = el.clientWidth; new ResizeObserver(() => { if (el.isConnected && Math.abs(w - el.clientWidth) > 1) { w = el.clientWidth; draw() } }).observe(el);
   }
 });

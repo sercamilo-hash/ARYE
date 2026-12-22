@@ -1,4 +1,4 @@
-// Concept: footprint, corridor and cores. Rectangular lot, street on the south edge, double-loaded corridor.
+// Concept: footprint, corridor and cores of one building: a bar on the street, with the wings, dormers and moved cores of lib/shape.js, in the largest rectangle of the lot. Street on the south edge, double-loaded corridor.
 const R3 = x => Math.round(x * 1000) / 1000, R2 = x => Math.round(x * 100) / 100;
 const rect = (x, y, w, d) => [[x, y], [x + w, y], [x + w, y + d], [x, y + d]].map(p => p.map(R3));
 const EXT = 1, STAIR = 10, LIFT = 18, END = 17, FULL = 24, MIN_W = 45, SHALLOW = 16;
@@ -9,8 +9,7 @@ const SCHEMES = {
 };
 
 function scheme(key, v, i) {
-  const xs = v.boundary.ring.map(p => p[0]), ys = v.boundary.ring.map(p => p[1]), s = v.setbacks;
-  const X0 = Math.min(...xs), X1 = Math.max(...xs), Y0 = Math.min(...ys), Y1 = Math.max(...ys), LW = X1 - X0;
+  const s = v.setbacks, { x0: X0, x1: X1, y0: Y0, y1: Y1 } = ArYe.site.core(v.boundary), LW = X1 - X0; // the rectangle this building can use
   // Width
   const zs = s.side || 0, two = i.side_at === "both", side = Math.max(zs, Math.min(i.side, two ? (LW - MIN_W) / 2 : LW - MIN_W - zs)), other = two ? side : zs;
   const W = Math.max(LW - side - other, Math.min(LW, 20)), x0 = Math.min(X0 + (i.side_at === "east" ? other : side), X1 - W);
@@ -21,11 +20,18 @@ function scheme(key, v, i) {
   const k = Math.min(1, W / MIN_W), st = STAIR * k, li = LIFT * k, en = END * k, fu = FULL * k;
   const nRooms = key === "offset" ? 1 : 2, sv = Math.max(0, Math.min(i.service * k, (W - (key === "central" ? li + 2 * st : key === "ends" ? 2 * en : fu + st)) / nRooms));
   const e = Math.max(0, Math.min(i.end_bay, key === "central" ? (W - li - 2 * st - 2 * sv) / 2 : (W - fu - st - sv) / 2));
-  const C = {
+  const own = Shape.read(i.shape), block = { central: { W: [0, st, 0], C: [sv, li, sv], E: [0, st, 0] }, ends: { W: [0, en, sv], E: [sv, en, 0] }, offset: { W: [0, fu, sv], E: [0, st, 0] } }[key];
+  const reach = room - depth; let wings = reach < 12 ? [] : Shape.row(own.wings, W, 12, 24), crowded = false;
+  // Cores moved by hand, or in the way of a wing, go to the nearest free piece of the rear wall with their service rooms.
+  const settle = L => { if (!wings.length && !L.some(([c]) => own.cores[c] !== undefined)) return L;
+    for (;;) { let free = [], at = 0; for (const q of [...wings, { x: W, w: 0 }]) { if (q.x > at) free.push([at, q.x]); at = q.x + q.w; } const P = {}; let ok = true;
+      for (const [c, a, w] of [...L].sort((p, q) => q[4] - p[4])) { const [l, , r0] = block[c], full = l + w + r0, want = (own.cores[c] ?? a) - l; let hit = null; for (const [m, n] of free) if (n - m >= full - 0.001) { const x = Math.max(m, Math.min(want, n - full)); if (!hit || Math.abs(x - want) < Math.abs(hit.x - want)) hit = { x, m, n }; } if (!hit) { ok = false; break; } P[c] = hit.x + l; free = free.flatMap(q => q[0] === hit.m ? [[hit.m, hit.x], [hit.x + full, hit.n]].filter(z => z[1] - z[0] > 0.01) : [q]); }
+      if (ok) return L.map(q => [q[0], P[q[0]], ...q.slice(2)]); if (!wings.length) return L; wings = wings.slice(0, -1); crowded = true; } };
+  const C = settle({
     central: [["W", e, st, 1, 0], ["C", (W - li) / 2, li, 0, 2], ["E", W - e - st, st, 1, 0]],
     ends: [["W", 0, en, 1, 1], ["E", W - en, en, 1, 1]],
     offset: [["W", e, fu, 1, 2], ["E", W - e - st, st, 1, 0]]
-  }[key].map(([id, a, w, stairs, lifts]) => {
+  }[key]).map(([id, a, w, stairs, lifts]) => {
     // In a shared core the stair goes on the outer side: stairs stay further apart and dead ends get shorter.
     const c = { id: "core-" + id, x: R3(x0 + a), y: R3(ny), w: R3(w), d: R3(sd), stairs, lifts }, sw = !stairs ? 0 : lifts ? Math.min(w * 0.5, 9.5) : w, bay = (x, q) => ({ x: R3(x), y: c.y, w: R3(q), d: c.d });
     if (stairs) c.stair = bay(id === "W" ? x0 + a : x0 + a + w - sw, sw);
@@ -35,35 +41,51 @@ function scheme(key, v, i) {
   // Trash and electrical rooms next to the elevators, on every floor.
   const mk = (id, name, x, w) => ({ id, name, x: R3(x), y: R3(ny), w: R3(w), d: R3(sd) }), L0 = C.find(c => c.lifts), rooms = sv < 0.5 ? [] : {
     central: () => [mk("trash", "Trash room", L0.x - sv, sv), mk("electrical", "Electrical room", L0.x + L0.w, sv)],
-    ends: () => [mk("service-W", "Trash and electrical", x0 + en, sv), mk("service-E", "Trash and electrical", x0 + W - en - sv, sv)],
+    ends: () => [mk("service-W", "Trash and electrical", C[0].x + C[0].w, sv), mk("service-E", "Trash and electrical", C[1].x - sv, sv)],
     offset: () => [mk("service-W", "Trash and electrical", L0.x + L0.w, sv)]
   }[key]();
   // Space left for units
-  const north = []; let a = x0; const names = ["N1", "N2", "N3", "N4", "N5", "N6"];
+  // Wings go back from the bar. A wing takes the rear strip in front of it, and needs 20 ft of open space to give units light (ZR 23-372).
+  wings = wings.map((q, n) => ({ ...q, d: Math.min(q.d, reach), n }));
+  const sideStreet = e => ArYe.site.fronts(v.boundary).some(q => q.side === e);
+  wings.forEach((q, n) => {
+    q.id = "AB CDEFGH".replace(" ", "")[n]; const west = n ? q.x - wings[n - 1].x - wings[n - 1].w : q.x + x0 - X0, east = n < wings.length - 1 ? wings[n + 1].x - q.x - q.w : X1 - x0 - q.x - q.w, seeW = west >= Shape.SEE - 0.01 || (!n && sideStreet("W")), seeE = east >= Shape.SEE - 0.01 || (n === wings.length - 1 && sideStreet("E"));
+    q.west = west; q.east = east; q.blind = !seeW && !seeE; q.sides = q.w >= Shape.BOTH && (seeW === seeE || q.w > 52) ? "WE" : seeE || !seeW ? "E" : "W"; if (q.sides === "WE" && seeW !== seeE) q.half = seeW ? "east" : "west";
+    q.ya = ny; q.yb = y0 + depth; q.yc = q.yb + q.d; const cw = i.corridor, sw = q.sides === "WE" ? (q.w - cw) / 2 : q.w - cw, cx = x0 + q.x + (q.sides.includes("W") ? sw : 0); q.cx = cx; q.sw = sw; q.stair = q.d > 40 ? 10 : 0;
+    q.corridor = { x: R3(cx), y: R3(ny), w: R3(cw), d: R3(q.yc - ny) };
+    q.strips = []; for (const e of q.sides) { const free = e === "W" ? q.x < 0.01 && seeW : q.x + q.w > W - 0.01 && seeE, start = free ? ny : q.yb, cut = q.stair && e === (q.half ? (q.half === "west" ? "W" : "E") : q.sides[0]) ? q.stair : 0, len = q.yc - cut - start, wide = e === "W" ? x0 + q.x : cx + cw; if (len > 0.1) q.strips.push({ id: q.id + e, x: R3(wide), y: R3(start), w: R3(sw), d: R3(len), facade: e, turn: true, end: !cut }); if (!free) q.corner = [...(q.corner || []), { id: "corner-" + q.id + e, name: "Inside corner", x: R3(wide), y: R3(ny), w: R3(sw), d: R3(sd) }]; if (cut) q.core = { id: "core-" + q.id, x: R3(wide), y: R3(q.yc - cut), w: R3(sw), d: R3(cut), stairs: 1, lifts: 0, wing: q.id, stair: { x: R3(wide), y: R3(q.yc - cut), w: R3(sw), d: R3(cut) } }; }
+  });
+  const north = []; let a = x0; const names = Array.from({ length: 16 }, (_, n) => "N" + (n + 1));
   // Narrow spaces are kept too: no unit fits there, and Blocking reports them as left over.
-  for (const c of [...C, ...rooms, { x: x0 + W, w: 0 }].sort((p, q) => p.x - q.x)) { if (c.x - a > 0.1) north.push([a, c.x - a]); a = c.x + c.w; }
-  const strips = up => {
-    const S = { id: "S1", x: R3(x0), y: R3(y0 + up), w: R3(W), d: R3(sd - up), facade: "S" };
-    return [...(S.d > 4 && !(up && single) ? [S] : []), ...north.map(([x, w], n) => ({ id: names[n], x: R3(x), y: R3(ny), w: R3(w), d: R3(sd), facade: "N" }))];
+  for (const c of [...C, ...rooms, ...wings.map(q => ({ x: x0 + q.x, w: q.w })), { x: x0 + W, w: 0 }].sort((p, q) => p.x - q.x)) { if (c.x - a > 0.1) north.push([a, c.x - a]); a = Math.max(a, c.x + c.w); }
+  const strips = (up, dorm = []) => {
+    const S = [], cut = [...dorm, { x: W, w: 0 }]; let at = 0, k = 0;
+    for (const q of cut) { if (q.x - at > 0.1) S.push({ id: "S" + ++k, x: R3(x0 + at), y: R3(y0 + up), w: R3(q.x - at), d: R3(sd - up), facade: "S" }); if (q.w) S.push({ id: q.id, x: R3(x0 + q.x), y: R3(y0 + q.d), w: R3(q.w), d: R3(sd - q.d), facade: "S" }); at = q.x + q.w; }
+    return [...S.filter(q => q.id[0] === "D" || (q.d > 4 && !(up && single))), ...wings.flatMap(q => q.strips), ...north.map(([x, w], n) => ({ id: names[n], x: R3(x), y: R3(ny), w: R3(w), d: R3(sd), facade: "N" }))];
   };
   // Upper floors
   // If what is left on the street side is too shallow for units, upper floors keep only the rear units and the roof becomes a terrace.
   const up = Math.max(0, (s.upper || 0) - (i.setback_from === "line" ? i.street : 0)), single = up > 0 && sd - up < SHALLOW, upCut = single ? Math.max(up, sd - 1) : up;
-  const base = W * depth, upper = W * (depth - upCut), limit = v.target_area / (i.counted / 100);
+  const extra = wings.reduce((t, q) => t + q.w * q.d, 0), dorms = upCut > 0 ? Shape.row(own.dormers, W, 0, 8).map((q, n) => ({ ...q, d: Math.min(Math.max(0, q.d), upCut), id: "D" + (n + 1) })).filter(q => q.d < upCut - 0.01) : [], active = k => dorms.filter(q => !q.n || k <= q.n);
+  const base = W * depth + extra, upper = k => W * (depth - upCut) + extra + active(k).reduce((t, q) => t + q.w * (upCut - q.d), 0), limit = v.target_area / (i.counted / 100);
   let n = 0, z = 0, gross = 0, split = 0;
   while (n < 60) {
-    const h = n ? i.floor_h : i.ground_h, isUp = z + h > (s.base_height || Infinity) + 1e-6, g = isUp ? upper : base;
+    const h = n ? v.floor_heights.typical : v.floor_heights.ground, isUp = z + h > (s.base_height || Infinity) + 1e-6, g = isUp ? upper(n - split + 1) : base;
     if (n && (z + h > v.max_height + 1e-6 || gross + g > limit + 1)) break;
     n++; z += h; gross += g; if (!isUp) split = n;
     if (z > v.max_height) break;
   }
-  const plates = [], ring = rect(x0, y0, W, depth), all = strips(0);
-  plates.push({ id: "T1", from: 1, to: 1, height: i.ground_h, ring: split ? ring : rect(x0, y0 + upCut, W, depth - upCut), strips: i.ground === "both" ? all : i.ground === "rear" ? all.filter(q => q.facade === "N") : [] });
-  if (split > 1) plates.push({ id: "T2", from: 2, to: split, height: i.floor_h, ring, strips: all });
-  if (n > Math.max(split, 1)) plates.push({ id: "T3", from: Math.max(split, 1) + 1, to: n, height: i.floor_h, ring: rect(x0, y0 + upCut, W, depth - upCut), strips: strips(upCut) });
+  const wide = wings.map(q => ({ x: q.x, w: q.w, y: q.yc })), high = y0 + depth, ringOf = (low, D = []) => Shape.outline(x0, W, low, high, D.map(q => ({ x: q.x, w: q.w, y: y0 + q.d })), wide), box = low => ({ x0: R3(x0), x1: R3(x0 + W), y0: R3(low), y1: R3(high) });
+  const plates = [], ring = ringOf(y0), all = strips(0);
+  plates.push({ id: "T1", from: 1, to: 1, height: v.floor_heights.ground, ring: split ? ring : ringOf(y0 + upCut), box: box(split ? y0 : y0 + upCut), strips: i.ground === "both" ? all : i.ground === "rear" ? all.filter(q => q.facade !== "S") : [] });
+  if (split > 1) plates.push({ id: "T2", from: 2, to: split, height: v.floor_heights.typical, ring, box: box(y0), strips: all });
+  // Upper floors: a new plan each time a dormer ends.
+  for (let from = Math.max(split, 1) + 1, t = 3; from <= n; t++) { const now = active(from - split), next = Math.min(n, ...now.filter(q => q.n).map(q => split + q.n)); plates.push({ id: "T" + t, from, to: next, height: v.floor_heights.typical, ring: ringOf(y0 + upCut, now), box: box(y0 + upCut), plain: now.length ? ringOf(y0 + upCut) : undefined, dormers: now, strips: strips(upCut, now) }); from = next + 1; }
   if (!split && i.ground === "both") plates[0].strips = strips(upCut);
+  if (!split) plates[0].box = box(y0 + upCut);
   // Ground floor, street side: entrance in line with the elevators and the rooms a building needs.
-  const zones = [], asked = [["bikes", "Bike room", i.bikes], ["laundry", "Laundry", i.laundry], ["holding", "Trash holding", i.holding], ["meters", "Meters and mechanical", i.meters]], zy = plates[0].ring[0][1], zd = cy - zy;
+  const zones = [], bikes = ["bikes", "Bike room", i.bikes], bags = ["holding", "Trash holding", i.holding], central = key === "central", asked = [central ? bags : bikes, ["laundry", "Laundry", i.laundry], central ? bikes : bags, // with a central core the trash room is west of the elevators: bags do not cross the lobby
+    ["meters", "Meters and mechanical", i.meters]], zy = plates[0].box.y0, zd = cy - zy;
   let short = 0;
   if (i.ground !== "both" && zd >= 8) {
     const lw = Math.min(i.lobby, W), lm = C.filter(c => c.lifts).map(c => c.lift.x + c.lift.w / 2), mid = key === "ends" ? x0 + W / 2 : lm[0], lx = Math.min(x0 + W - lw, Math.max(x0, mid - lw / 2)), put = (id, name, x, w) => w > 0.01 && zones.push({ id, name, x: R3(x), y: R3(zy), w: R3(w), d: R3(zd), from: 1, to: 1 });
@@ -79,28 +101,29 @@ function scheme(key, v, i) {
     }
   } else short = null;
   if (i.ground === "none") north.forEach(([x, w], n) => zones.push({ id: "rear-" + names[n], name: "Rear space " + (n + 1), x: R3(x), y: R3(ny), w: R3(w), d: R3(sd), from: 1, to: 1 }));
-  for (const p of plates) p.gross = Math.round((p.ring[1][0] - p.ring[0][0]) * (p.ring[2][1] - p.ring[1][1]));
+  for (const p of plates) { p.gross = Math.round(Shape.area(p.ring)); p.z1 = v.floor_heights.ground + (p.to - 1) * v.floor_heights.typical; p.dormers ||= []; }
   // Measures along the corridor
   const mid = c => c.x + c.w / 2, S2 = C.filter(c => c.stairs).map(c => c.stair), stairs = S2.map(mid), lifts = C.filter(c => c.lifts).map(c => mid(c.lift)), far = P => { let m = 0; for (let t = 0; t <= 200; t++) m = Math.max(m, Math.min(...P.map(p => Math.abs(x0 + W * t / 200 - p)))); return m };
   const dead = Math.max(0, Math.min(...S2.map(c => c.x)) - x0, x0 + W - Math.max(...S2.map(c => c.x + c.w)));
-  // Windows at the ends: an open side or a street.
-  const onStreet = n => v.boundary.streets.some(q => q.edge === n), gapW = x0 - X0, gapE = X1 - x0 - W, open = [...(gapW > 0.5 || onStreet(3) ? ["W"] : []), ...(gapE > 0.5 || onStreet(1) ? ["E"] : [])];
-  const useful = S => S.reduce((t, q) => t + (q.w > 6 ? q.w * q.d : 0), 0), atEnd = e => C.some(c => e === "W" ? c.x - x0 < 1 : x0 + W - c.x - c.w < 1), fl = p => p.to - p.from + 1;
+  // Windows at the ends. A window a room needs by law wants 20 ft to the lot line (ZR 23-372) or a street; any gap lights the corridor.
+  const onStreet = n => ArYe.site.fronts(v.boundary).some(q => q.side === (n === 3 ? "W" : "E")), gapW = x0 - X0, gapE = X1 - x0 - W, ends2 = least => [...(gapW > least || onStreet(3) ? ["W"] : []), ...(gapE > least || onStreet(1) ? ["E"] : [])], open = ends2(Shape.SEE - 0.01), lit = ends2(0.5), slim = [gapW, gapE].filter(g => g > 0.5).map(R3);
+  const useful = S => S.reduce((t, q) => t + ((q.turn ? q.d : q.w) > 6 ? q.w * q.d : 0), 0), atEnd = e => C.some(c => e === "W" ? c.x - x0 < 1 : x0 + W - c.x - c.w < 1), fl = p => p.to - p.from + 1;
   const facts = {
     unitShare: useful(all) / base * 100, whole: plates.reduce((t, p) => t + useful(p.strips) * fl(p), 0) / plates.reduce((t, p) => t + p.gross * fl(p), 0) * 100, lost: [...C, ...rooms].reduce((t, c) => t + c.w, 0), short, gapW, gapE,
     clear: n > split && upCut > 0 ? Math.max(0, Math.min(i.corridor, ny - (y0 + upCut + EXT))) : i.corridor, lift: far(lifts), dead,
-    apart: Math.max(...stairs) - Math.min(...stairs), third: Math.hypot(W, depth) / 3, corners: open.reduce((t, e) => t + (atEnd(e) ? 1 : 2), 0),
-    floors: n, height: z, gross, wall: split ? i.ground_h + (split - 1) * i.floor_h : 0, side, room, W, depth, front, sd, up: upCut, single, limit, zfa: gross * i.counted / 100, other, rear: Y1 - y0 - depth
+    slim, apart: Math.max(...stairs) - Math.min(...stairs), third: Math.hypot(W, depth) / 3, corners: open.reduce((t, e) => t + (atEnd(e) ? 1 : 2), 0),
+    floors: n, height: z, gross, wings: wings.map(q => ({ id: q.id, x: q.x, w: q.w, d: q.d, west: q.west, east: q.east, half: q.half, blind: q.blind, stair: q.stair })), dormers: dorms, dormerRule: Shape.dormers(plates, W, split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0), split, x0, y0, X0, X1, Y0, Y1, asked: own, reach, crowded, wall: split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0, side, room, W, depth, front, sd, up: upCut, single, limit, zfa: gross * i.counted / 100, other, rear: Y1 - y0 - depth
   };
   return {
-    key, facts, cores: C, first_volume: [...(split ? [{ from: 1, to: split, ring, counted: i.counted }] : []), ...(n > split ? [{ from: split + 1, to: n, ring: rect(x0, y0 + upCut, W, depth - upCut), counted: i.counted }] : [])],
-    footprint: { ring, corridor: { x: R3(x0), y: R3(cy), w: R3(W), d: R3(i.corridor) }, strips: all, plates, open, rooms: [...rooms.map(q => ({ ...q, from: 1, to: n })), ...zones] }
+    key, facts, cores: [...C, ...wings.map(q => q.core).filter(Boolean)], first_volume: [...(split ? [{ from: 1, to: split, ring, counted: i.counted }] : []), ...(split ? plates.filter(p => p.from > split) : plates).map(p => ({ from: p.from, to: p.to, ring: p.ring, ...(p.plain ? { plain: p.plain } : {}), counted: i.counted }))],
+    footprint: { ring, box: box(y0), wings: wings.map(q => ({ id: q.id, corridor: q.corridor, box: { x0: R3(x0 + q.x), x1: R3(x0 + q.x + q.w), y0: R3(q.yb), y1: R3(q.yc) } })), corridor: { x: R3(x0), y: R3(cy), w: R3(W), d: R3(i.corridor) }, strips: all, plates, open, lit, slim, rooms: [...[...rooms, ...wings.flatMap(q => q.corner || [])].map(q => ({ ...q, from: 1, to: n })), ...zones] }
   };
 }
 
 ArYe.stage("concept", {
   intro: "Decide where the building sits, how deep it is, and where people go up and down.",
   inputs: {
+    shape: { label: "Shape drawn by hand: dormers, wings and cores", type: "hidden", value: "" },
     scheme: { label: "Scheme", type: "select", options: Object.entries(SCHEMES).map(([k, s]) => [k, s[0]]), value: "central", show: () => false },
     depth: { label: "Building depth", unit: "ft", type: "number", min: 40, max: 75, step: 0.5, value: 58 },
     corridor: { label: "Corridor width", unit: "ft", type: "number", min: 4, max: 8, step: 0.25, value: 5.5 },
@@ -111,8 +134,6 @@ ArYe.stage("concept", {
     end_bay: { label: "Units beyond the end stairs", unit: "ft", type: "number", min: 0, max: 70, step: 0.5, value: 30, show: i => i.scheme !== "ends" },
     ground: { label: "Ground floor", type: "select", options: [["rear", "Units at the rear only"], ["none", "No units"], ["both", "Units on both sides"]], value: "rear" },
     service: { label: "Trash and electrical rooms beside the elevators, width of each", unit: "ft", type: "number", min: 0, max: 12, step: 0.5, value: 7 },
-    ground_h: { label: "Ground floor height", unit: "ft", type: "number", min: 9, max: 18, step: 0.25, value: 15 },
-    floor_h: { label: "Typical floor height", unit: "ft", type: "number", min: 8.5, max: 12, step: 0.25, value: 10 },
     counted: { label: "Gross area that counts as ZFA", unit: "%", type: "number", min: 80, max: 100, step: 1, value: 95 },
     lobby: { label: "Entrance and lobby, width", unit: "ft", type: "number", min: 8, max: 60, step: 1, value: 24, show: i => i.ground !== "both" },
     bikes: { label: "Bike room, width", unit: "ft", type: "number", min: 0, max: 60, step: 1, value: 24, show: i => i.ground !== "both" },
@@ -122,12 +143,9 @@ ArYe.stage("concept", {
   },
   compute(v, i) {
     const options = Object.keys(SCHEMES).map(k => scheme(k, v, i)), o = options.find(q => q.key === i.scheme), f = o.facts, checks = [], ft = x => R2(x) + " ft";
-    const r = v.boundary.ring, xs = r.map(p => p[0]), ys = r.map(p => p[1]), box = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
-    const area = Math.abs(r.reduce((a, p, k) => { const q = r[(k + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2), e = (v.boundary.streets[0] || {}).edge, a = r[e], b = r[(e + 1) % r.length], south = !!a && a[1] === Math.min(...ys) && b[1] === a[1];
     const add = (rule, measured, limit, ok, source) => checks.push({ rule, measured, limit, ok, source });
-    if (Math.abs(area - box) > 1 || !south) add("Lot this code can handle", Math.abs(area - box) > 1 ? "Lot is not a rectangle" : "Street is not on the south edge", "Rectangle, street on the south edge", false, "Limit of this mockup");
-    const line = i.setback_from === "line", rings = o.first_volume.map(q => q.ring), upper = rings.length > 1 ? rings[1] : null, off = (q, g) => q.side === "S" ? g[0][1] - q.at : q.side === "E" ? q.at - g[1][0] : q.side === "N" ? q.at - g[2][1] : g[0][0] - q.at;
-    if (v.boundary.streets.length > 1) add("Second street front", "Its street wall and entrance are not designed yet", "", null, "Limit of this mockup");
+    const line = i.setback_from === "line", rings = o.first_volume.map(q => q.plain || q.ring), upper = rings.length > 1 ? rings[1] : null, off = (q, g) => { const X = g.map(p => p[0]), Y = g.map(p => p[1]); return q.side === "S" ? Math.min(...Y) - q.at : q.side === "E" ? q.at - Math.max(...X) : q.side === "N" ? q.at - Math.max(...Y) : Math.min(...X) - q.at; };
+    if (ArYe.site.fronts(v.boundary).length > 1) add("Second street front", "Its street wall and entrance are not designed yet", "", null, "Limit of this mockup");
     // Every other street needs its own front yard and upper setback; every side lot line, its side yard.
     for (const q of v.setbacks.sides || []) {
       if (q.side === "S") continue;
@@ -138,10 +156,14 @@ ArYe.stage("concept", {
     add("Building depth asked for", ft(i.depth), "Up to " + ft(f.room) + " between front line and rear yard", i.depth <= f.room + 1e-6, "Rear yard from zoning analysis, to verify");
     add("Rear yard", ft(f.rear), "At least " + ft(v.setbacks.rear || 0), f.rear >= (v.setbacks.rear || 0) - 1e-6, "Zoning analysis, to verify");
     if (i.side > f.side + 1e-6) add("Open space at the side", ft(f.side) + " possible", ft(i.side) + " asked for", false, "Building needs " + MIN_W + " ft of width");
-    else add("Open space at the side", ft(f.side) + (i.side < (v.setbacks.side || 0) ? ", set by the side yard" : ""), v.setbacks.side ? "At least " + ft(v.setbacks.side) + "; minimum width of a side open area not loaded" : "Minimum width of a side open area not loaded", null, "Zoning Resolution, section to be added by the team");
+    else { const slim = f.slim, low = slim.length ? Math.min(...slim) : 0, need = Math.max(5, v.setbacks.side || 0); add("Open space at the side", slim.length ? slim.map(ft).join(" and ") : "None, the walls are on the lot line", slim.length ? "At least " + ft(need) : "None required", !slim.length || low >= need - 0.01, "ZR 23-335, to verify");
+      if (slim.length) add("Windows on that side", low >= Shape.SEE - 0.01 ? "Count for the rooms" : "Extra light only: " + ft(low) + " to the lot line", "20 ft for a window a room needs by law", low >= Shape.SEE - 0.01 ? true : null, "ZR 23-372, to verify"); }
+    if (f.dormerRule) add("Dormers on the street wall", U.n(f.dormerRule.share, 1) + "% of the wall, " + ft(f.dormerRule.up) + " above the base", "40%, or 60% at the base less 1% for each foot above it", f.dormerRule.ok, "ZR 23-413, to verify");
+    for (const [n, q] of f.wings.entries()) { const next = f.wings[n + 1], tall = f.height > 75, court = tall ? 30 : 20; if (next && q.east < Math.max(court, 0) && q.east < q.d) add("Court between wings " + q.id + " and " + next.id, ft(q.east) + " wide", "At least " + court + " ft, or as wide as it is deep", false, "ZR 23-353, to verify"); if (q.blind || q.half) add("Light for wing " + q.id, q.blind ? "No side has " + Shape.SEE + " ft of open space" : "The " + q.half + " side has " + ft(q.half === "west" ? q.west : q.east), "At least " + Shape.SEE + " ft from a window to a lot line or a wall", false, "ZR 23-372, to verify"); }
+    if (f.asked.wings.length > f.wings.length) add("Wings asked for", f.wings.length + " of " + f.asked.wings.length + " fit", "All of them", false, f.reach < 12 ? "No depth left behind the bar. Make it shallower" : "The cores or the other wings need that wall");
     add("Building height", ft(f.height), "Up to " + ft(v.max_height), f.height <= v.max_height + 1e-6, "Zoning analysis, to verify");
     add("Street wall height", ft(f.wall), "Up to " + ft(v.setbacks.base_height || v.max_height), f.wall > 0 && f.wall <= (v.setbacks.base_height || v.max_height) + 1e-6, "Zoning analysis, to verify");
-    if (o.first_volume.length > 1) add("Setback above the base, from the " + (i.setback_from === "line" ? "front line" : "street wall"), ft((i.setback_from === "line" ? i.street : 0) + f.up), "At least " + ft(v.setbacks.upper || 0), (i.setback_from === "line" ? i.street : 0) + f.up >= (v.setbacks.upper || 0) - 1e-6, "Zoning analysis, to verify");
+    if (o.first_volume.length > 1 || f.dormers.length) add("Setback above the base, from the " + (i.setback_from === "line" ? "front line" : "street wall"), ft((i.setback_from === "line" ? i.street : 0) + f.up), "At least " + ft(v.setbacks.upper || 0), (i.setback_from === "line" ? i.street : 0) + f.up >= (v.setbacks.upper || 0) - 1e-6, "Zoning analysis, to verify");
     if (o.first_volume.length > 1 && i.setback_from === "line") add("Setback may be measured from the front line", ft(f.up) + " behind the street wall", "Team to confirm", null, "Zoning Resolution, section missing");
     if (o.first_volume.length > 1 && f.single) add("Street units above the setback", "None: the setback leaves less than " + SHALLOW + " ft", "Rear units only, with a street terrace", null, "Working rule of this mockup, to confirm");
     const N = x => Math.round(x).toLocaleString("en-US") + " sf";
@@ -155,10 +177,11 @@ ArYe.stage("concept", {
     return { footprint: o.footprint, cores: o.cores, first_volume: o.first_volume, options, checks };
   },
   revit(v, i, out) {
-    const f = out.footprint, z = n => R3(n <= 0 ? 0 : i.ground_h + (n - 1) * i.floor_h), c = f.corridor, top = z(Math.max(...out.first_volume.map(q => q.to)));
+    const f = out.footprint, z = n => R3(n <= 0 ? 0 : v.floor_heights.ground + (n - 1) * v.floor_heights.typical), c = f.corridor, top = z(Math.max(...out.first_volume.map(q => q.to)));
     return [
-      ...out.first_volume.map(q => ({ op: "mass", id: "concept.volume." + (q.from === 1 ? "base" : "upper"), name: "First volume, floors " + q.from + "-" + q.to, ring: q.ring, z0: z(q.from - 1), z1: z(q.to) })),
+      ...out.first_volume.map((q, n) => ({ op: "mass", id: "concept.volume." + (n === 0 && q.from === 1 ? "base" : n < 2 ? "upper" : "upper-" + n), name: "First volume, floors " + q.from + "-" + q.to, ring: q.ring, z0: z(q.from - 1), z1: z(q.to) })),
       { op: "line", id: "concept.corridor", style: "corridor", ring: rect(c.x, c.y, c.w, c.d) },
+      ...f.wings.map(q => ({ op: "line", id: "concept.corridor-" + q.id, style: "corridor", ring: rect(q.corridor.x, q.corridor.y, q.corridor.w, q.corridor.d) })),
       ...out.cores.map(q => ({ op: "mass", id: "concept." + q.id, name: "Core " + q.id.slice(5), ring: rect(q.x, q.y, q.w, q.d), z0: 0, z1: top }))
     ];
   },
@@ -169,14 +192,14 @@ ArYe.stage("concept", {
       const xs = A.map(p => p[0]), ys = A.map(p => p[1]), X0 = Math.min(...xs), X1 = Math.max(...xs), Y0 = Math.min(...ys), Y1 = Math.max(...ys);
       const Wd = big ? 900 : 300, m = big ? [54, 40, 20, 46] : [2, 2, 2, 2], s = (Wd - m[0] - m[2]) / (X1 - X0), H = (Y1 - Y0) * s + m[1] + m[3], X = x => R2(m[0] + (x - X0) * s), Y = y => R2(m[1] + (Y1 - y) * s);
       const box = (q, fill, x = "") => `<rect x="${X(q.x)}" y="${Y(q.y + q.d)}" width="${R2(q.w * s)}" height="${R2(q.d * s)}" fill="${fill}" ${x}/>`, tx = (x, y, t, o2 = "") => `<text x="${R2(x)}" y="${R2(y)}" font-size="14" text-anchor="middle" ${o2}>${U.esc(t)}</text>`;
-      const f = o.footprint, c = f.corridor, b = { x: f.ring[0][0], y: f.ring[0][1], w: f.ring[1][0] - f.ring[0][0], d: f.ring[2][1] - f.ring[1][1] }, last = o.first_volume[o.first_volume.length - 1], uy = last.ring[0][1], ru = Y1 - (v.setbacks.rear || 0);
+      const f = o.footprint, c = f.corridor, b = { x: f.box.x0, y: f.box.y0, w: f.box.x1 - f.box.x0, d: f.box.y1 - f.box.y0 }, last = o.first_volume[o.first_volume.length - 1], uy = (last.plain || last.ring)[0][1], ru = Y1 - (v.setbacks.rear || 0);
       let g = `<rect x="${X(X0)}" y="${Y(Y1)}" width="${R2((X1 - X0) * s)}" height="${R2((Y1 - Y0) * s)}" fill="var(--fill)"/><polygon points="${A.map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="1" stroke-dasharray="${big ? "10 4 2 4" : "5 3"}"/>`;
-      g += [...f.strips, ...f.rooms.filter(q => q.to > 1)].map(q => box(q, q.name ? "var(--mass2)" : "var(--mass1)", 'stroke="var(--ink)" stroke-width="1"')).join("") + box(c, "var(--bg)", 'stroke="var(--ink)" stroke-width="1"') + o.cores.map(q => box(q, "var(--core)")).join("") + box(b, "none", `stroke="var(--ink)" stroke-width="${big ? 3 : 2}"`);
+      g += [...f.strips, ...f.rooms.filter(q => q.to > 1)].map(q => box(q, q.name ? "var(--mass2)" : "var(--mass1)", 'stroke="var(--ink)" stroke-width="1"')).join("") + [c, ...f.wings.map(q => q.corridor)].map(q => box(q, "var(--bg)", 'stroke="var(--ink)" stroke-width="1"')).join("") + o.cores.map(q => box(q, "var(--core)")).join("") + `<polygon points="${f.ring.map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="${big ? 3 : 2}"/>`;
       if (uy > b.y + 0.1) g += `<path d="M${X(b.x)} ${Y(uy)}H${X(b.x + b.w)}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
       if (big) {
         if (v.setbacks.rear) g += `<path d="M${X(X0)} ${Y(ru)}H${X(X1)}" stroke="var(--soft)" stroke-dasharray="3 4"/>`;
         g += tx(X((X0 + X1) / 2), Y((Y1 + Math.max(ru, b.y + b.d)) / 2) + 5, "Rear yard, " + ft(Y1 - b.y - b.d)) + tx(X((X0 + X1) / 2), H - 6, (v.boundary.streets[0] || {}).name || "Street") + tx(X(b.x + b.w / 2), Y(c.y + c.d / 2) + 5, "Corridor " + ft(c.d));
-        g += f.strips.map(q => tx(X(q.x + q.w / 2), Y(q.y + q.d / 2) + (q.facade === "S" ? 24 : 5), q.w * s > 170 ? "Units " + ft(q.w) + " x " + ft(q.d) : q.w * s > 44 ? ft(q.w) : "")).join("");
+        g += f.strips.map(q => tx(X(q.x + q.w / 2), Y(q.y + q.d / 2) + (q.facade === "S" ? 24 : 5), q.w * s > 170 && !q.turn ? "Units " + ft(q.w) + " x " + ft(q.d) : q.w * s > 44 ? ft(q.turn ? q.d : q.w) : "")).join("");
         g += f.rooms.filter(q => q.to > 1 && q.w * s > 15).map(q => `<text transform="translate(${R2(+X(q.x + q.w / 2) + 5)} ${Y(q.y + q.d / 2)}) rotate(-90)" font-size="13" text-anchor="middle">${q.d * s > 150 ? q.name : q.d * s > 80 ? q.name.split(" ")[0] : ""}</text>`).join("");
         g += o.cores.map(q => q.w * s < 30 ? "" : [q.lifts && "Elev.", q.stairs && "Stair"].filter(Boolean).map((t, k, L) => `<text x="${X(q.x + q.w / 2)}" y="${Y(q.y + q.d / 2) + 5 + (k - (L.length - 1) / 2) * 17}" font-size="14" text-anchor="middle" style="fill:var(--bg)">${t}</text>`).join("")).join("");
         if (uy > b.y + 0.1) g += tx(X(b.x + b.w / 2), Y(uy) + 19, (cur.facts.single ? "Upper floors stop at the corridor" : "Upper floors start here"), "");
@@ -188,7 +211,7 @@ ArYe.stage("concept", {
     const cur = out.options.find(o => o.key === i.scheme), rows = [["For units on a typical floor, before walls", f => U.n(f.unitShare) + "%"], ["For units in the whole building, before walls", f => U.n(f.whole) + "%"], ["Longest walk to an elevator", f => ft(f.lift)], ["Longest dead end", f => ft(f.dead)], ["Rear front used by cores and service rooms", f => ft(f.lost)], ["Unit corners with windows on two sides", f => f.corners + " of 4"]];
     el.innerHTML = `<div class="cards">` + out.options.map(o => { const on = o === cur; return `<div class="card${on ? " on" : ""}"><h3>${SCHEMES[o.key][0]}</h3>${plan(o)}<p class="grow">${SCHEMES[o.key][1]}</p><table>${rows.map(([n, g]) => `<tr><td>${n}</td><td>${g(o.facts)}</td></tr>`).join("")}</table><button class="btn${on ? " main" : ""}" data-scheme="${o.key}" aria-pressed="${on}">${on ? "Selected" : "Choose"}</button></div>`; }).join("") + `</div>
       <h3 class="sub">${SCHEMES[cur.key][0]} on the lot</h3><div class="scroll" tabindex="0" role="group" aria-label="Plan, scrolls sideways on small screens">${plan(cur, 1)}</div>
-      <p class="note">${cur.facts.floors} floors, ${ft(cur.facts.height)} tall, ${U.n(cur.facts.gross)} sf gross (feasibility estimated ${U.n(v.floor_estimate, 1)} floors). ${out.first_volume.length > 1 ? `Floors ${out.first_volume[1].from} to ${out.first_volume[1].to} step back from the street${cur.facts.single ? ", with units only at the rear" : ""}.` : "No floor needs the upper setback."} ${out.footprint.open.length ? "The corridor ends in a window at the open side." : "Side walls are on the lot line, so the corridor has no windows."}</p>`;
+      <p class="note">${cur.facts.floors} floors, ${ft(cur.facts.height)} tall, ${U.n(cur.facts.gross)} sf gross (feasibility estimated ${U.n(v.floor_estimate, 1)} floors). ${out.first_volume.length > 1 ? `Floors ${out.first_volume[1].from} to ${out.first_volume[1].to} step back from the street${cur.facts.single ? ", with units only at the rear" : ""}.` : "No floor needs the upper setback."} ${out.footprint.lit.length ? "The corridor ends in a window at the open side." : "Side walls are on the lot line, so the corridor has no windows."}</p>`;
     el.querySelectorAll("[data-scheme]").forEach(b => b.onclick = () => ctx.set("scheme", b.dataset.scheme));
   }
 });

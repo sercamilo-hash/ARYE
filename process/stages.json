@@ -1,18 +1,18 @@
 {
   "stages": [
-    {"id": "lot", "name": "Project and lot", "reads": [], "delivers": ["boundary", "lot_area", "district", "surroundings"],
+    {"id": "lot", "name": "Project and lot", "reads": [], "delivers": ["boundary", "lot_area", "district", "surroundings", "record"],
      "claude": null, "code": ["Finds the lot, its boundary and the buildings around it", "exists"], "team": "Confirms which lots are included",
      "roles": ["measurer"]},
-    {"id": "zoning", "name": "Zoning analysis", "reads": ["boundary", "lot_area", "district"], "delivers": ["far", "max_height", "setbacks", "program"],
+    {"id": "zoning", "name": "Zoning analysis", "reads": ["boundary", "lot_area", "district", "record"], "delivers": ["far", "max_height", "setbacks", "program", "max_units"],
      "claude": ["Reads the reviewed version and flags what does not add up", "missing"], "code": ["Calculates in the team's Excel", "exists"], "team": "Makes it and reviews it",
      "roles": ["zoning-intake"]},
     {"id": "rules", "name": "HPD and MIH rules", "reads": ["program"], "delivers": ["unit_sizes", "min_frontage"],
      "claude": ["Turns the PDF into rules, each with its page", "missing"], "code": ["Stores and applies the rules", "missing"], "team": "Approves each rule",
      "roles": ["code-reader"]},
-    {"id": "feasibility", "name": "Feasibility study", "reads": ["lot_area", "far", "max_height", "setbacks", "program", "unit_sizes"], "delivers": ["target_area", "unit_estimate", "floor_estimate"],
+    {"id": "feasibility", "name": "Feasibility study", "reads": ["lot_area", "far", "max_height", "setbacks", "program", "max_units", "unit_sizes"], "delivers": ["target_area", "unit_estimate", "floor_estimate", "floor_heights"],
      "claude": ["Explains what limits the project", "missing"], "code": ["Calculates possible area, floors and units", "partial"], "team": "Decides whether to go ahead",
      "roles": ["generator", "measurer"]},
-    {"id": "concept", "name": "Concept", "reads": ["boundary", "max_height", "setbacks", "target_area", "floor_estimate"], "delivers": ["footprint", "cores", "first_volume"],
+    {"id": "concept", "name": "Concept", "reads": ["boundary", "max_height", "setbacks", "target_area", "floor_estimate", "floor_heights"], "delivers": ["footprint", "cores", "first_volume"],
      "claude": ["Critiques the footprint and cores", "missing"], "code": ["Generates footprints with core and corridor", "missing"], "team": "Chooses a scheme",
      "roles": ["generator", "measurer", "architect-critic"]},
     {"id": "mix", "name": "Unit mix", "reads": ["program", "unit_sizes", "target_area", "unit_estimate"], "delivers": ["unit_mix"],
@@ -21,7 +21,7 @@
     {"id": "blocking", "name": "Blocking", "reads": ["footprint", "cores", "unit_mix", "unit_sizes", "min_frontage"], "delivers": ["units", "typical_floors"],
      "claude": ["Critiques every plan as an architect", "missing"], "code": ["Places the units and measures them", "missing"], "team": "Chooses, corrects and locks units",
      "roles": ["generator", "measurer", "architect-critic"]},
-    {"id": "massing", "name": "Massing", "reads": ["first_volume", "typical_floors", "max_height", "setbacks", "far"], "delivers": ["volume", "levels"],
+    {"id": "massing", "name": "Massing", "reads": ["first_volume", "typical_floors", "floor_heights", "max_height", "setbacks", "far"], "delivers": ["volume", "levels"],
      "claude": ["Critiques the volume and how it meets the street", "missing"], "code": ["Stacks floors, measures ZFA and height", "partial"], "team": "Approves the volume",
      "roles": ["generator", "measurer", "architect-critic"]},
     {"id": "pyrevit", "name": "Revit model", "reads": ["boundary", "surroundings", "levels", "volume", "cores", "units"], "delivers": ["model"],
@@ -29,10 +29,11 @@
      "roles": ["measurer", "quality-control"]}
   ],
   "values": {
-    "boundary": "lot boundary", "surroundings": "surrounding buildings", "lot_area": "lot area", "district": "zoning district",
+    "boundary": "lot boundary", "record": "city zoning record", "surroundings": "surrounding buildings", "lot_area": "lot area", "district": "zoning district",
     "far": "FAR", "max_height": "maximum height", "setbacks": "setbacks and yards", "program": "program (MIH, UAP)",
+    "max_units": "maximum units",
     "unit_sizes": "unit sizes", "min_frontage": "minimum frontage",
-    "target_area": "target area", "unit_estimate": "unit estimate", "floor_estimate": "floor estimate",
+    "target_area": "target area", "unit_estimate": "unit estimate", "floor_estimate": "floor estimate", "floor_heights": "floor heights",
     "footprint": "footprint", "cores": "cores", "first_volume": "first volume", "unit_mix": "unit mix",
     "units": "units", "typical_floors": "typical floors", "volume": "volume", "levels": "levels", "model": "Revit model"
   }

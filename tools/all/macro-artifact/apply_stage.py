@@ -28,6 +28,10 @@ What each operation becomes
 - level: Level. line: model lines. mass: DirectShape in the Mass category (turn on Show Mass).
 - area: area boundary lines plus an Area on each floor, in the first area scheme that is not
   gross building, or in the one named in `scheme`.
+- sheet: ViewSheet with the title block whose name holds the size ("11x17"), and one view on it:
+  floor and site plans, a 3D view, or an empty drafting view for tables, maps and text.
+  Sections and elevations get an empty drafting view: a person places the cut.
+  A plan is placed when its level is in the model, now or in a later file.
 - param: a text project parameter, created if it does not exist.
 - hide: hidden in every view that exists now; views made later are covered by the next run.
 """
@@ -42,9 +46,11 @@ import uuid
 SCHEMA = "arye-revit/1"
 STAGE = re.compile(r"[a-z][a-z0-9_-]*$")  # any stage: projects add their own
 # Order inside Revit: areas need levels, hiding comes last.
-KINDS = ["level", "line", "mass", "area", "param", "hide"]
+KINDS = ["level", "line", "mass", "area", "sheet", "param", "hide"]
 FIELDS = {"level": ["name", "z"], "line": ["style"], "mass": ["name", "ring", "z0", "z1"],
-          "area": ["floors", "ring", "name", "type"], "param": ["target", "name", "value"], "hide": ["target"]}
+          "area": ["floors", "ring", "name", "type"], "param": ["target", "name", "value"], "hide": ["target"],
+          "sheet": ["number", "name", "size", "view"]}
+VIEWS = ["plan", "site", "section", "elevation", "3d", "table", "map", "text"]
 STYLES = ["property", "setback", "corridor"]
 MAX_ERRORS = 5
 try:
@@ -141,7 +147,7 @@ def check_op(op, stage):
     lost = [f for f in FIELDS[kind] if op.get(f) is None]
     if lost:
         return "%s: lacks %s" % (name, ", ".join(lost))
-    bad = [f for f in ("name", "type", "target", "style") if f in op and (not isinstance(op[f], TEXT) or not op[f])]
+    bad = [f for f in ("name", "type", "target", "style", "number", "size", "view", "level") if f in op and (not isinstance(op[f], TEXT) or not op[f])]
     if bad:
         return "%s: %s is not text" % (name, bad[0])
     if not isinstance(op.get("needs", []), list) or any(not is_stage(n) for n in op.get("needs", [])):
@@ -171,6 +177,10 @@ def check_op(op, stage):
         f = op["floors"]
         if not (isinstance(f, list) and len(f) == 2 and all(isinstance(n, int) for n in f) and 1 <= f[0] <= f[1]):
             return "%s: floors must be [first, last]" % name
+    if kind == "sheet" and op["view"] not in VIEWS:
+        return "%s: unknown view %s" % (name, op["view"])
+    if kind == "sheet" and "scale" in op and not (isinstance(op["scale"], int) and 1 <= op["scale"] <= 24000):
+        return "%s: scale is not a whole number" % name
     if kind == "param" and not (number(op["value"]) or isinstance(op["value"], TEXT)):
         return "%s: value must be text or a number" % name
     return None
@@ -277,6 +287,11 @@ def plan(packs, state):
         if after[k]["op"] == "level":
             names.setdefault(after[k]["name"], []).append(k)
     errors.extend("Two levels are called %s" % n for n in sorted(names) if len(names[n]) > 1)
+    numbers = {}
+    for k in sorted(after):
+        if after[k]["op"] == "sheet":
+            numbers.setdefault(after[k]["number"], []).append(k)
+    errors.extend("Two sheets are numbered %s" % n for n in sorted(numbers) if len(numbers[n]) > 1)
     touched = set(out["remove"]) | set(o["id"] for o in out["update"])
     for k in sorted(touched):
         if items[k]["parts"] > parts_of(items[k]["op"]):
@@ -483,6 +498,65 @@ class Model(object):
             self.mark(area, op["id"], op, part)
             self.areas.append((op["id"], area, signed_area(op["ring"])))
 
+    def do_sheet(self, op):
+        DB, doc, have = self.DB, self.doc, self.elements(op["id"])
+        for other in DB.FilteredElementCollector(doc).OfClass(DB.ViewSheet):
+            if other.SheetNumber == op["number"] and not (have and other.Id == have[0][1].Id):
+                raise ValueError("the model already has a sheet %s; rename it or leave this one out" % op["number"])
+        sheet = have[0][1] if have else DB.ViewSheet.Create(doc, self.title_block(op["size"]))
+        if sheet.SheetNumber != op["number"]:
+            sheet.SheetNumber = op["number"]
+        name = self.clean(op["name"])
+        if sheet.Name != name:
+            sheet.Name = name
+        old = json.loads(self.tag(sheet)[1]) if have else {}
+        if have and any(old.get(k) != op.get(k) for k in ("view", "level")):
+            self.delete(e for _, e in self.elements("view." + op["id"]))
+        self.mark(sheet, op["id"], op)
+
+    def clean(self, name):
+        return re.sub(r"[\\:{}\[\]|;<>?`~]", " ", name).strip()  # Revit refuses these in names
+
+    def title_block(self, size):
+        DB, plain = self.DB, lambda t: re.sub(r"[^0-9a-z]", "", t.lower())
+        a, b = size.split("x")
+        for block in DB.FilteredElementCollector(self.doc).OfCategory(DB.BuiltInCategory.OST_TitleBlocks).WhereElementIsElementType():
+            name = plain(block.FamilyName + " " + DB.Element.Name.__get__(block))
+            if a + "x" + b in name or b + "x" + a in name:
+                return block.Id
+        return DB.ElementId.InvalidElementId  # a sheet without title block; a person loads the family
+
+    def place_views(self):
+        """Puts a view on each sheet that has none yet. A plan waits for its level."""
+        DB, doc = self.DB, self.doc
+        for key in [k for k in self.found if ".sheet." in k and not k.startswith("view.")]:
+            have = self.elements(key)
+            if not have or self.elements("view." + key):
+                continue
+            sheet, op = have[0][1], json.loads(self.tag(have[0][1])[1])
+            if op["view"] in ("plan", "site"):
+                level = self.elements(op["level"]) if op.get("level") else []
+                if not level:
+                    continue
+                view = DB.ViewPlan.Create(doc, self.view_type("FloorPlan"), level[0][1].Id)
+            elif op["view"] == "3d":
+                view = DB.View3D.CreateIsometric(doc, self.view_type("ThreeDimensional"))
+            else:
+                view = DB.ViewDrafting.Create(doc, self.view_type("Drafting"))
+            view.Name = "ARYE %s %s" % (op["number"], self.clean(op["name"]))
+            if op.get("scale"):
+                view.Scale = op["scale"]
+            self.mark(view, "view." + key, "view")
+            o = sheet.Outline
+            DB.Viewport.Create(doc, sheet.Id, view.Id, DB.XYZ((o.Min.U + o.Max.U) / 2.0, (o.Min.V + o.Max.V) / 2.0, 0))
+
+    def view_type(self, family):
+        DB = self.DB
+        for t in DB.FilteredElementCollector(self.doc).OfClass(DB.ViewFamilyType):
+            if t.ViewFamily == getattr(DB.ViewFamily, family):
+                return t.Id
+        raise ValueError("the model has no %s view type" % family)
+
     def write(self, el, name, value):
         DB, p = self.DB, el.LookupParameter(name)
         if p is None:
@@ -565,6 +639,8 @@ class Model(object):
                 p = el.LookupParameter(op["name"])
                 if p and not p.IsReadOnly and p.StorageType == DB.StorageType.String and p.AsString() == as_text(op["value"]):
                     p.Set("")
+        if op["op"] == "sheet":
+            self.delete(e for _, e in self.elements("view." + key))
         self.delete(e for _, e in have)
 
     def guard(self, level):
@@ -626,6 +702,7 @@ def _apply(model, result, title):
         if not errors:
             errors.extend(model.measure())
         if not errors:
+            model.place_views()
             model.hide_all(shown)
             for stage, version in result["versions"].items():
                 model.record("version." + stage, version)

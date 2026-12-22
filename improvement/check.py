@@ -3,6 +3,7 @@
 
 Usage: python3 improvement/check.py [--write-index]
 """
+import hashlib
 import json
 import re
 import sys
@@ -11,7 +12,7 @@ from pathlib import Path
 STATES = {"proposed", "testing", "approved"}
 TARGETS = {"code", "skill", "person"}
 # Whoever judges the work must not be able to change it.
-READ_ONLY = ("quality-control", "architect-critic", "measurer", "zoning-intake")
+READ_ONLY = ("quality-control", "architect-critic", "page-critic", "measurer", "zoning-intake")
 # This repository is public: project data must never reach it.
 PRIVATE = {
     "email address": re.compile(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", re.I),
@@ -59,6 +60,20 @@ def check_tools(root, stage_ids):
     return errors
 
 
+def check_critique(root):
+    """The page changed after its last critique. The same sum as `review.js --seal`."""
+    source = root / "tools/all/macro-artifact/src"
+    if not source.exists():
+        return []
+    total = hashlib.sha256()
+    for path in sorted((p for p in source.rglob("*") if p.is_file() and p.name != "critique.json"), key=str):
+        total.update(path.read_bytes())
+    seal = root / "improvement/critique.seal"
+    if not seal.exists() or seal.read_text(encoding="utf-8").strip() != total.hexdigest():
+        return ["The page changed after its last critique: use the skill critique-artifact"]
+    return []
+
+
 def front_matter(text):
     m = re.match(r"---\n(.*?)\n---\n", text, re.S)
     if not m:
@@ -95,7 +110,7 @@ def check(root):
                 if not (root / f".claude/agents/{role}.md").exists():
                     errors.append(f"stages.json {stage['id']}: role '{role}' has no agent file")
 
-    errors += check_tools(root, stage_ids)
+    errors += check_tools(root, stage_ids) + check_critique(root)
 
     log = root / "improvement/log.md"
     if not log.exists():

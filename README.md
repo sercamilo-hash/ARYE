@@ -22,4 +22,5 @@ Each repository keeps its own code. Nothing is copied here without saying where 
 - `process/`: the stages and what each one reads and delivers.
 - `tools/`: the code by stage, each with its instructions. Start at [tools/README.md](tools/README.md).
 - `improvement/`: lessons learned and the automatic checks.
+- `vercel.json`: builds the page for the web.
 - `.claude/`: the roles and skills Claude uses.

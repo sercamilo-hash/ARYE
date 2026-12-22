@@ -52,7 +52,7 @@ ArYe.stage("rules", {
       const D = T.map(t => out.unit_sizes[t].min / FRONT[t]), max = Math.max(...D), cols = W < 430 ? 2 : 4, cell = W / cols, s = Math.min((cell - 18) / 37, 150 / max), RH = max * s + 78, g = [];
       T.forEach((t, k) => {
         const cx = (k % cols + 0.5) * cell, base = Math.floor(k / cols) * RH + max * s + 6, w = FRONT[t] * s, h = D[k] * s;
-        g.push(`<rect x="${(cx - w / 2).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--${t})" stroke="var(--ink)" stroke-width="1.5"/><path d="M${(cx - w / 2).toFixed(1)} ${base.toFixed(1)}h${w.toFixed(1)}" stroke="var(--ink)" stroke-width="4"/>` + [U.types[t], `${out.unit_sizes[t].min} sf`, `${FRONT[t]} x ${U.n(D[k], 1)} ft`].map((x, n) => `<text x="${cx.toFixed(1)}" y="${(base + 20 + n * 17).toFixed(1)}" font-size="13" font-weight="${n ? 400 : 600}" text-anchor="middle">${x}</text>`).join(""));
+        g.push(`<rect x="${(cx - w / 2).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--${t})" stroke="var(--unit)"/><path d="M${(cx - w / 2).toFixed(1)} ${base.toFixed(1)}h${w.toFixed(1)}" stroke="var(--ink)" stroke-width="2"/>` + [U.types[t], `${out.unit_sizes[t].min} sf`, `${FRONT[t]} x ${U.n(D[k], 1)} ft`].map((x, n) => `<text x="${cx.toFixed(1)}" y="${(base + 20 + n * 17).toFixed(1)}" font-size="13" font-weight="${n ? 400 : 600}" text-anchor="middle">${x}</text>`).join(""));
       });
       const H = (RH * 4 / cols).toFixed(1);
       return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Smallest outline of each unit type">${g.join("")}</svg>`;

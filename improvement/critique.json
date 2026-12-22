@@ -1,0 +1,122 @@
+[
+ {
+  "id": "C01",
+  "round": 1,
+  "critic": "page",
+  "where": "Massing, phone",
+  "what": "The floor area was off screen while a wall was dragged.",
+  "change": "The strip with the area stays on top; the plan comes first and the tools below it.",
+  "state": "done",
+  "why": "Checked at 390 px"
+ },
+ {
+  "id": "C02",
+  "round": 1,
+  "critic": "page",
+  "where": "Blocking and Massing",
+  "what": "Depth and side sliders did nothing until released.",
+  "change": "Area, plan and volume follow the slider.",
+  "state": "done",
+  "why": "Checked in the browser"
+ },
+ {
+  "id": "C03",
+  "round": 1,
+  "critic": "page",
+  "where": "Massing",
+  "what": "The way to the maximum area was buried and the area shown three times.",
+  "change": "One strip at the top with the area, the bar and Reach max ZFA.",
+  "state": "done",
+  "why": "Checked on desk and phone"
+ },
+ {
+  "id": "C04",
+  "round": 1,
+  "critic": "page",
+  "where": "Reach max ZFA",
+  "what": "It changed the building, and one Feasibility value, without saying what.",
+  "change": "It first shows each change and asks: Use it or Keep mine. Undo restores all of it.",
+  "state": "done",
+  "why": "Checked in the browser"
+ },
+ {
+  "id": "C05",
+  "round": 1,
+  "critic": "page",
+  "where": "Blocking",
+  "what": "The plan came after the options and was cut on a phone.",
+  "change": "Plan first and complete on a phone; a button to the other stage; four rows folded.",
+  "state": "done",
+  "why": "Small drawings of the other stage left out: a button is enough"
+ },
+ {
+  "id": "C06",
+  "round": 1,
+  "critic": "page",
+  "where": "Zoning analysis, phone",
+  "what": "43 rows to find six decisions.",
+  "change": "A phone opens on what is left to decide.",
+  "state": "done",
+  "why": "The desk sheet stays as the office format"
+ },
+ {
+  "id": "C07",
+  "round": 1,
+  "critic": "architect",
+  "where": "Rules",
+  "what": "The minimum of ZR 27-16 is applied to every unit; the text asks for an average of the affordable units.",
+  "change": "Mark affordable units and check the average by type.",
+  "state": "proposed",
+  "why": "It changes how the office reads a rule: a person decides"
+ },
+ {
+  "id": "C08",
+  "round": 1,
+  "critic": "architect",
+  "where": "Concept, floors above the setback",
+  "what": "With little space behind the setback the street side is lost.",
+  "change": "Offer the dormer as soon as the street side is lost.",
+  "state": "proposed",
+  "why": "The editor and Reach max ZFA can add it today; offering it by itself changes the default building"
+ },
+ {
+  "id": "C09",
+  "round": 1,
+  "critic": "architect",
+  "where": "Concept and Blocking",
+  "what": "Any side gap counted as windows.",
+  "change": "Only 20 ft or a street counts for rooms; a side open area under 5 ft fails.",
+  "state": "done",
+  "why": "ZR 23-372 and 23-335 read; tested"
+ },
+ {
+  "id": "C10",
+  "round": 1,
+  "critic": "architect",
+  "where": "Concept, corridor",
+  "what": "No limit loaded for a dead end.",
+  "change": "Load the limit of the Building Code.",
+  "state": "proposed",
+  "why": "The source is missing"
+ },
+ {
+  "id": "C11",
+  "round": 1,
+  "critic": "architect",
+  "where": "Concept, floor 1",
+  "what": "Trash crossed in front of the elevators.",
+  "change": "Trash holding on the same side as the trash room.",
+  "state": "done",
+  "why": "Tested: no overlap"
+ },
+ {
+  "id": "C12",
+  "round": 1,
+  "critic": "architect",
+  "where": "Massing editor",
+  "what": "A dormer missed the unit walls below.",
+  "change": "Its sides catch a wall within 3 ft, and a new dormer starts between two walls.",
+  "state": "done",
+  "why": "Tested"
+ }
+]
