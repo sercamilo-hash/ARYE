@@ -928,5 +928,15 @@
   "change": "Show the area outside the overlay and its limit, ZR 77-22, for the zoning attorney.",
   "state": "done",
   "why": "Done: a row that asks for review."
+ },
+ {
+  "id": "C94",
+  "round": 14,
+  "critic": "office",
+  "where": "Unit types",
+  "what": "A two bedroom that wraps the core had a bedroom nobody could reach without crossing another.",
+  "change": "A layout for that shape: a hall behind the core with a door to each bedroom. Asked by the office.",
+  "state": "done",
+  "why": "Done, with a test on several widths and both sides. The kitchen is a single wall, 9.5 ft long: the office confirms it."
  }
 ]
