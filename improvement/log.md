@@ -41,3 +41,5 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L33 | A control sits beside the drawing it changes, shows the value before and after, and no message covers it. | User request and critique, 2026-12-22 | code | 1 | testing |
 | L34 | Whatever goes inside a unit is placed in the coordinates of the unit, never of the building. Doors placed by the building opened onto the tub in mirrored units of one type. | Critique of the unit types, 2026-12-23 | code | 1 | testing |
 | L35 | Test the page a few screens at a time. Twenty at once made good pages fail and hid a real fault: marks on the phone so close that a finger touched the next one. | Tests of the unit types, 2026-12-23 | code | 1 | testing |
+| L36 | When a list gets shorter, move what is left out to one side. Never let the open item take the number of another. | Critique of several buildings, 2026-12-23 | code | 1 | testing |
+| L37 | A check that says "complies" needs a measured number beside it. A tick for 40 ft came from the button, not from the distance. | Critique of several buildings, 2026-12-23 | code | 1 | testing |

@@ -108,3 +108,12 @@ The starting project is invented and says so. No real address, BBL, client or pr
 - Both are generators, run in slices between frames. They use `Editor.run`, the same calculation as Concept. Never write a second, simpler calculation for a preview.
 - Lower cost is better: broken rules first, then front left over, distance to the mix, and area lost.
 - Rear units repeat on every floor unless a person changes it, so shafts line up.
+
+## Several tax lots, several buildings
+- `src/lib/zoninglot.js`: roles of the tax lots (`inputs.lot.roles`), the ground of each new building (`inputs.lot.plan`: `n`, `touch`, `w`, `share`) and the table of floor area. `zoning_lot` is null for one lot and one building, and nothing changes in that case.
+- The lot, the zoning and the rules are shared. From Feasibility on, each building has its own decisions, approvals and record of Revit in `S.buildings["B2"]`. The open one is in `S.inputs`. `sync` calculates the others and leaves their volumes in `inputs.lot.masses`; `go` opens another. Buildings left out go to `S.parked` and come back.
+- One Revit model per building. The others go in as masses.
+- `src/lib/sitepanel.js`: the page "All buildings". It edits the open building through the same inputs as the stages.
+
+## What goes in the Revit model
+- `src/lib/modelset.js` filters every operation by `inputs.pyrevit.build` (`full`, `study`, `masses`, `custom`) and `off` (elements, and `set.<stage>` for sheets). Levels and parameters always go. What Revit has and is no longer wanted goes out as a removal in the next file.

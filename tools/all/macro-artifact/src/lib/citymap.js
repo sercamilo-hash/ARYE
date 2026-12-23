@@ -156,7 +156,7 @@ const CityMap = (() => {
     };
     const bands = lines.flatMap(s => s.pts.slice(1).flatMap((b, k) => { const a = s.pts[k], L = Math.hypot(b[0] - a[0], b[1] - a[1]), h = (s.width || 50) / 2; if (!L) return []; const nx = -(b[1] - a[1]) / L * h, ny = (b[0] - a[0]) / L * h; return [{ name: s.name, ring: move([[a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny], [b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]]) }]; }));
     return { schema: "arye-site/1", label: subject.name, note: `City records${version ? " " + version : ""}, not a survey`, subject: subject.id, streets: bands, lots: all.map(l => ({
-      id: l.id, name: l.name, ring: move(l.ring), recorded_area: l.area, district: (l.record.city?.district.length ? l.record.city.district.map(d => d.name) : [l.record.ZoneDist1, l.record.ZoneDist2].filter(Boolean)).join(" / ") || "missing", streets: edges(l), ...(l === subject ? { parts: l.parts, record: { ...l.record, year: l.year, version, address: l.name + ", " + BORO[l.id[0]], bbl: l.parts[0].id, bbls: l.parts.map(p => p.id) } } : {}),
+      id: l.id, name: l.name, ring: move(l.ring), recorded_area: l.area, district: (l.record.city?.district.length ? l.record.city.district.map(d => d.name) : [l.record.ZoneDist1, l.record.ZoneDist2].filter(Boolean)).join(" / ") || "missing", streets: edges(l), ...(l === subject ? { parts: l.parts.map(p => ({ ...p, ...(p.ring ? { ring: move(p.ring) } : {}) })), record: { ...l.record, year: l.year, version, address: l.name + ", " + BORO[l.id[0]], bbl: l.parts[0].id, bbls: l.parts.map(p => p.id) } } : {}),
       buildings: solid.filter(b => b.lot === l.id || (l === subject && l.parts.some(p => p.id === b.lot))).map(b => ({ ring: move(b.ring), height: b.height > 0 ? b.height : r3(l.floors * 10), height_source: b.height > 0 ? "measured" : "estimated" })).filter(b => b.height > 0)
     })) };
   }
@@ -178,7 +178,7 @@ const CityMap = (() => {
       const ring = union(parts.map(l => l.ring)); if (!ring) throw Error("These lots do not touch along a side, or they leave a hole."); const big = [...parts].sort((a, b) => b.area - a.area)[0];
       subject = { ...big, id: parts.map(l => l.id).join("+"), name: parts.map(l => l.name).filter((n, k, all) => all.indexOf(n) === k).join(", "), area: parts.reduce((s, l) => s + l.area, 0), ring, box: box(ring) };
     } else subject = { ...parts[0] };
-    subject.parts = parts.map(l => ({ id: l.id, area: l.area })); const city = await City.facts(subject.ring, parts.map(l => l.id)).catch(() => null);
+    subject.parts = parts.map(l => ({ id: l.id, area: l.area, name: l.name, ring: l.ring, floor_area: +l.record.BldgArea || 0, units: +l.record.UnitsRes || 0 })); const city = await City.facts(subject.ring, parts.map(l => l.id)).catch(() => null);
     subject.record = { ...subject.record, ...(city ? { city } : {}) };
     const b = [subject.box[0] - reach, subject.box[1] - reach, subject.box[2] + reach, subject.box[3] + reach], ours = new Set(parts.map(l => l.id)), put = ls => [subject, ...new Set(ls.filter(l => meets(l.box, b) && !ours.has(l.id)))];
     if (live) { const [ls, solid, lines] = await Promise.all([askLots(City.near(b)), askSolid(b), askStreets(b)]); return site(subject, put(ls), solid, lines, index.version); }

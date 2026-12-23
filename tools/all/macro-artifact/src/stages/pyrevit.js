@@ -17,10 +17,25 @@ const order = () => {
 };
 const quantity = (n, one, many) => `${U.n(n)} ${n === 1 ? one : many || one + 's'}`;
 
+// The list of what goes in the model, and what that does to the model Revit already has.
+const wants = ({ i, inputs, values }) => {
+  const L = ModelSet.off(i), box = (k, name, on, no = '') => `<label class="${no ? 'off' : ''}"><input type="checkbox" data-want="${k}"${on ? ' checked' : ''}${no ? ' disabled' : ''}>${name}${no}</label>`, open = ModelSet.CLOSED.some(k => L[k]);
+  const G = ['Site', 'Study', 'Building'].map(g => `<div><h3>${g}</h3>${ModelSet.PARTS.filter(p => p.group === g).map(p => box(p.id, p.name, !L[p.id], p.id === 'rooms' && open ? ', need the walls' : '')).join('')}</div>`).join('');
+  const sets = PROCESS.stages.filter(t => Sheets.SETS[t.id]).map(t => { const n = Sheets.ops(t.id, inputs?.[t.id]?.sheets, values || {}).length; return box('set.' + t.id, `${t.name}, ${quantity(n, 'sheet')}`, !L['set.' + t.id]); }).join('');
+  return `<h2>What goes in the model</h2><div class="wants">${G}<div><h3>Sets of sheets</h3>${sets}</div></div>`;
+};
+
+// What these choices do to the model of today, and how much of it is approved.
+const does = ({ revit: q, next }) => {
+  if (!q) return ''; const n = q.add + q.change + q.remove, say = [[q.add, q.first ? 'instructions for a new model' : 'to add'], [q.change, 'to update'], [q.remove, 'to remove']].filter(x => x[0]).map(([x, t]) => `<span><b>${U.n(x)}</b> ${t}</span>`).join('');
+  return `<div class="does" role="status">${n ? say + (q.ready < n ? `<span class="soft">${U.n(q.ready)} approved and ready</span>` : '') : '<span><b>Revit has this model.</b> Nothing to update.</span>'}${q.ready || !next ? '<button type="button" class="btn" data-v="revit">See changes for Revit</button>' : `<button type="button" class="btn" data-v="${next.id}">Next to approve: ${next.name}</button>`}</div>`;
+};
+
 ArYe.stage('pyrevit', {
   intro: 'See the whole model and confirm that the pieces fit together. Then choose what to send in Changes for Revit.',
   inputs: {
-    build: { label: 'What Revit builds', type: 'select', options: [['full', 'Walls, slabs and rooms too'], ['study', 'Volumes and areas only']], value: 'full' }
+    build: { label: 'What Revit builds', type: 'select', options: [['full', 'Complete building'], ['study', 'Volumes and areas'], ['masses', 'Masses only'], ['custom', 'Choose each element']], value: 'full' },
+    off: { type: 'hidden', value: {} } // what is left out: elements when they are chosen one by one, and sets of sheets
   },
   compute(v, i) {
     const checks = [], add = (rule, measured, limit, ok, source) => checks.push({ rule, measured, limit, ok, source: source || 'Measured on the values received' });
@@ -49,18 +64,19 @@ ArYe.stage('pyrevit', {
     }
     add('Applied inside Revit', 'The reader has not been run in Revit yet', 'Test on a copy of a model', null, 'apply_stage.py');
     const model = { schema: 'arye-revit/1', order: order().map(({ stage, after }) => ({ stage, after })), counts: { surroundings: (v.surroundings?.buildings || []).length, levels: v.levels.length, volumes: v.volume.length, cores: v.cores.length, floors, units: v.units.totals.all, floor_plans: v.units.floors.length, unit_types: v.unit_types.types.length } };
-    if (i.build !== 'study') for (const o of Walls.ops(v)) model.counts[o.op + 's'] = (model.counts[o.op + 's'] || 0) + (o.floors[1] - o.floors[0] + 1) * (o.lines || o.points || [0]).length;
+    for (const o of ModelSet.keep(Walls.ops(v), i)) model.counts[o.op + 's'] = (model.counts[o.op + 's'] || 0) + (o.floors[1] - o.floors[0] + 1) * (o.lines || o.points || [0]).length;
     return { model, checks };
   },
   revit(v, i, out) {
     const c = out.model.counts, p = (id, name, value) => ({ op: 'param', id: 'pyrevit.' + id, target: 'project', name, value, needs: ['massing', 'blocking'] });
-    return [p('schema', 'Instruction format', out.model.schema), p('floors', 'Floors', c.floors), p('units', 'Dwelling units', c.units), ...(i.build === 'study' ? [] : Walls.ops(v))];
+    return [p('schema', 'Instruction format', out.model.schema), p('floors', 'Floors', c.floors), p('units', 'Dwelling units', c.units), ...Walls.ops(v)];
   },
   render(el, ctx) {
+    el.onchange = e => { const k = e.target.dataset.want; if (!k) return; e.stopPropagation(); const off = { ...ctx.i.off }; if (e.target.checked) delete off[k]; else off[k] = 1; if (k.startsWith('set.')) return ctx.set({ off }, `${e.target.parentNode.textContent.trim()}: ${e.target.checked ? 'in the model' : 'left out'}`); const now = ModelSet.off(ctx.i); ctx.set({ build: 'custom', off: Object.fromEntries(Object.entries({ ...(ctx.i.build === 'custom' ? off : { ...now, [k]: e.target.checked ? 0 : 1 }) }).filter(q => q[1])) }, `${e.target.parentNode.textContent.trim()}: ${e.target.checked ? 'in the model' : 'left out'}`); };
     const { v, out } = ctx, c = out.model.counts, open = ctx.pending.filter(n => n !== PROCESS.stages.find(t => t.id === 'pyrevit').name).length;
-    const big = [[c.floors, 'floors'], [c.units, 'unit areas'], [c.unit_types, c.unit_types === 1 ? 'unit type' : 'unit types'], [c.floor_plans, c.floor_plans === 1 ? 'floor plan' : 'different floor plans'], [c.cores, c.cores === 1 ? 'core' : 'cores']]; if (c.walls) big.push([c.walls, 'walls'], [c.rooms, 'rooms']); if (c.surroundings) big.push([c.surroundings, 'existing buildings around']);
-    el.innerHTML = `<div class="facts">${big.map(([n, t]) => `<span><b>${U.n(n)}</b>${t}</span>`).join('')}</div>
-      
+    const big = [[c.floors, 'floors'], [c.units, 'unit areas'], [c.unit_types, c.unit_types === 1 ? 'unit type' : 'unit types'], [c.floor_plans, c.floor_plans === 1 ? 'floor plan' : 'different floor plans'], [c.cores, c.cores === 1 ? 'core' : 'cores']]; if (c.walls) big.push([c.walls, 'walls']); if (c.rooms) big.push([c.rooms, 'rooms']); if (c.surroundings) big.push([c.surroundings, 'existing buildings around']);
+    el.innerHTML = `${does(ctx)}${wants(ctx)}
+      <div class="facts" style="margin-top:22px">${big.map(([n, t]) => `<span><b>${U.n(n)}</b>${t}</span>`).join('')}</div>
       ${open ? `<p style="margin-top:14px"><b>${quantity(open, 'earlier stage')} still to approve.</b> Only approved stages go to Revit.</p>` : ''}
       <p class="note">Where it lands: the lot's zero point goes on the model's internal origin, x along the street, y towards the rear, and elevation 0 at Floor 01. A person sets true north, the survey point and the real ground elevation once.</p>`;
   }

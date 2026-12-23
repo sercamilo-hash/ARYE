@@ -14,10 +14,10 @@ ArYe.site = {
   // True when a street on the far side lies right behind the rectangle of a straight building.
   behind(boundary, t) { const B = ArYe.site.core(boundary), a = boundary.ring[t.edge], b = boundary.ring[(t.edge + 1) % boundary.ring.length]; return Math.max(a[1], b[1]) - B.y1 < 25 && Math.min(B.x1, Math.max(a[0], b[0])) - Math.max(B.x0, Math.min(a[0], b[0])) > (B.x1 - B.x0) * 0.4; },
   // Part of the lot area within so many feet of the streets that pass the test, 0 to 1.
-  within({ ring, streets }, feet, test) {
-    let rest = ring; for (const t of streets.filter(test)) { const a = ring[t.edge], b = ring[(t.edge + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), far = p => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / L - feet, out = [];
+  within({ ring, streets }, feet, test, part = ring) {
+    let rest = part; for (const t of streets.filter(test)) { const a = ring[t.edge], b = ring[(t.edge + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), far = p => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / L - feet, out = [];
       rest.forEach((p, k) => { const q = rest[(k + 1) % rest.length], u = far(p), w = far(q); if (u >= 0) out.push(p); if ((u > 0 && w < 0) || (u < 0 && w > 0)) out.push([p[0] + (q[0] - p[0]) * u / (u - w), p[1] + (q[1] - p[1]) * u / (u - w)]); }); rest = out; if (!rest.length) return 1; }
-    return 1 - area(rest) / area(ring);
+    return 1 - area(rest) / area(part);
   },
   // The rectangle one straight building can use: the lot itself when it is a rectangle, or the largest one inside, square to the main street.
   core({ ring }) {
@@ -124,6 +124,31 @@ ArYe.siteFile = {
 const turn = r => r.reduce((a, p, k) => { const q = r[(k + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0);
 const kindOf = b => { const s = new Set(ArYe.site.fronts(b).map(t => t.side)), a = s.has("S") || s.has("N"), c = s.has("E") || s.has("W"); return a && c ? 3 : s.size > 1 ? 2 : 1; };
 const onMap = i => i.source === "map", typed = i => i.source === "typed", chosen = i => i.site.lots.find(l => l.id === i.pick) || i.site.lots.find(l => l.id === i.site.subject);
+// The tax lots of the zoning lot, each with its role, and the new buildings on the ground to develop.
+function lotsPanel(box, { i, out, set, all, say }) {
+  const lot = chosen(i), P = lot.parts || [], T = ZoningLot.parts(lot, i), Z = ZoningLot.of(i, lot), n = ZoningLot.count(i), e = U.esc, L = out.zoning_lot, deal = all?.zoning?.deal, mine = all?.massing?.sum;
+  const others = Object.values(i.masses || {}), drawn = others.reduce((a, m) => a + m.zfa, mine?.zfa || 0), homes = others.reduce((a, m) => a + m.units, all?.blocking?.units?.totals?.all || 0);
+  const role = (id, o) => ({ ...i.roles, [id]: { ...i.roles?.[id], ...o } }), num = (label, at, x, unit, o = "") => `<label><span>${label}</span><input type="number" inputmode="decimal" ${at} value="${x}" ${o}><em>${unit}</em></label>`;
+  const taxes = T ? `<h2>Tax lots</h2><div class="taxes">${T.map(p => `<div class="tax"><div class="bar"><b>Lot ${e(p.no)}</b><span class="sp"></span><span class="vals" role="group" aria-label="Lot ${e(p.no)}"><button type="button" class="btn" data-role="${p.id}" data-to="new" aria-pressed="${!p.built}">Development</button><button type="button" class="btn" data-role="${p.id}" data-to="built" aria-pressed="${p.built}">Already built</button></span></div>
+      <div class="fields">${num("Lot area", `data-tax="${p.id}" data-k="area" min="100" step="1"`, Math.round(p.area), "sf")}${p.built ? num("Existing zoning floor area", `data-tax="${p.id}" data-k="zfa" min="0" step="1"`, p.zfa, "sf") + num("Existing units", `data-tax="${p.id}" data-k="units" min="0" step="1"`, p.units, "") : ""}</div>${p.built && p.source !== "typed" ? `<p class="warnline">${p.source === "record" ? "Gross area of the city record" : "Estimated from the outline and height"}. Type the zoning floor area of the survey.</p>` : ""}</div>`).join("")}</div>` : P.length > 1 ? `<h2>Tax lots</h2><p>This project was saved without the outline of each lot. Join them again on the map to say which one is already built.</p>` : "";
+  const f = ArYe.siteFile.frame(lot), draw = Z || { tax: [], plots: [], keep: [] }, solo = !Z;
+  box.innerHTML = `${taxes}<h2>New buildings</h2><div class="bar nb"><span class="vals" role="group" aria-label="How many new buildings">${[1, 2, 3, 4, 5, 6].map(k => `<button type="button" class="btn" data-n="${k}" aria-pressed="${k === n}">${k}</button>`).join("")}</span>${n > 1 ? `<span class="vals" role="group" aria-label="Spacing"><button type="button" class="btn" data-touch="1" aria-pressed="${Z.touch}">Side by side</button><button type="button" class="btn" data-touch="0" aria-pressed="${!Z.touch}">40 ft apart</button></span>` : ""}</div>
+    <button type="button" class="btn" data-v="site">Edit the buildings</button>
+    ${solo ? "" : `${Z.problem ? `<p class="bad" role="alert">${e(Z.problem)}</p>` : ""}<div class="siteplan"></div>`}
+    ${n > 1 ? `${deal && mine ? `<p class="used"><b>${U.n(drawn)} of ${U.n(deal.left)} sf</b> drawn, ${U.n(homes)} units${deal.left - drawn > 1 ? `. <b>${U.n(deal.left - drawn)} sf not used</b>` : ""}</p>` : ""}<div class="scroll"><table class="num1 blds"><thead><tr><th></th><th>Width, ft</th><th>Share, %</th><th>Allowed ZFA</th><th>Drawn ZFA</th><th>Units</th></tr></thead><tbody>${Z.plots.map(p => { const r = p.ring && ArYe.siteFile.frame(p).ring, w = r ? Math.max(...r.map(q => q[0])) - Math.min(...r.map(q => q[0])) : 0, here = p.k === Z.now.k, m = here ? mine && { zfa: mine.zfa, units: all.blocking?.units?.totals?.all } : i.masses?.[p.id]; return `<tr${here ? ' class="here"' : ""}><td><button type="button" class="btn" data-bld="${p.k}" aria-label="Open ${p.name}"${here ? ' aria-current="true"' : ""}${p.ring ? "" : " disabled"}>${p.name}</button></td>${p.ring ? `<td><input type="number" inputmode="decimal" min="12" step="0.5" aria-label="Width of ${p.name}" data-w="${p.k}" value="${U.n(w, 1).replace(/,/g, "")}"></td><td><input type="number" inputmode="decimal" min="0" max="100" step="0.1" aria-label="Share of ${p.name}" data-share="${p.k}" value="${Math.round(p.share * 10) / 10}"></td><td>${deal ? U.n(deal.left * p.share / 100) : ""}</td>${p.share < 0.05 ? '<td colspan="2">No floor area</td>' : `<td>${m ? U.n(m.zfa) : ""}</td><td>${m ? U.n(m.units) : ""}</td>`}` : '<td colspan="5">Does not fit</td>'}</tr>`; }).join("")}${`<tr class="sum"><td>All</td><td></td><td>${U.n(Z.plots.reduce((a, p) => a + p.share, 0), 1)}</td><td>${deal ? U.n(deal.left) : ""}</td><td>${U.n(drawn)}</td><td>${U.n(homes)}</td></tr>`}</tbody></table></div>${Object.keys(i.plan.w || {}).length || Object.keys(i.plan.share || {}).length ? '<button type="button" class="btn" data-even>Share evenly again</button>' : ""}` : ""}`;
+  const plan = o => set("plan", { ...i.plan, ...o }, o.msg || "Buildings changed");
+  box.onclick = ev => { const b = ev.target.closest("button,[data-plot]"); if (!b) return; const D = b.dataset;
+    if (D.role) { if ((D.to === "built") === !!i.roles?.[D.role]?.role) return; if (D.to === "built" && T.filter(p => !p.built && p.id !== D.role).length === 0) return say("Keep at least one lot to develop."); set("roles", role(D.role, { role: D.to === "built" ? "built" : undefined }), `Lot ${+D.role.slice(6)}: ${D.to === "built" ? "already built" : "development"}`); }
+    else if (D.n && +D.n !== n) set({ plan: +D.n === 1 ? {} : { n: +D.n, touch: i.plan?.touch !== false } }, `${D.n} new building${D.n === "1" ? "" : "s"}${+D.n < n ? `. ${n - D.n === 1 ? `Building ${n} is` : `Buildings ${+D.n + 1} to ${n} are`} kept aside` : ""}`);
+    else if (D.touch) set("plan", { ...i.plan, touch: D.touch === "1" }, D.touch === "1" ? "Side by side" : "40 ft apart"); else if (D.even !== undefined) { const { w, share, ...o } = i.plan; set("plan", o, "Shared evenly"); }
+    else if (D.bld || D.plot) document.dispatchEvent(new CustomEvent("arye-building", { detail: +(D.bld ?? D.plot) })); };
+  box.onchange = ev => { ev.stopPropagation(); const D = ev.target.dataset, x = parseFloat(ev.target.value); if (!Number.isFinite(x) || x < 0) return set({}, "That is not a number. Nothing changed"); if (D.tax) set("roles", role(D.tax, { [D.k]: x }), `Lot ${+D.tax.slice(6)}: ${{ area: "lot area", zfa: "existing floor area", units: "existing units" }[D.k]} ${U.n(x)}`); else if (D.w) plan({ w: { ...i.plan.w, [D.w]: x }, msg: `Building ${+D.w + 1}: ${U.n(x, 1)} ft wide` }); else if (D.share) plan({ share: { ...i.plan.share, [D.share]: Math.min(100, x) }, msg: `Building ${+D.share + 1}: ${U.n(x, 1)}% of the floor area` }); };
+  const map = box.querySelector(".siteplan"); if (!map) return;
+  ArYe.site.fit(map, W => { const R = lot.ring.map(f.to), xs = R.map(p => p[0]), ys = R.map(p => p[1]), S = ArYe.site.sheet(W, { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }, { l: 8, r: 8, t: 26, b: 26 }, 340, "Tax lots, buildings that stay and new buildings"), pg = (r, a) => `<polygon points="${r.map(f.to).map(p => S.X(p[0]) + "," + S.Y(p[1])).join(" ")}" stroke-linejoin="round" ${a}/>`, mid = r => { const q = r.map(f.to), X = q.map(p => p[0]), Y = q.map(p => p[1]); return [(Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Y) + Math.max(...Y)) / 2]; };
+    for (const p of draw.tax) S.raw(pg(p.ring, `fill="${p.built ? "var(--fill)" : "var(--bg)"}" stroke="var(--prop)" stroke-width="2"`)); for (const p of draw.tax.filter(p => p.built)) p.buildings.forEach((b, k) => { S.raw(pg(b.ring, 'fill="var(--mass2)" stroke="var(--ink)" stroke-width="1"')); if (!k) S.text(...mid(b.ring), `Lot ${p.no}, stays`, { halo: "var(--mass2)" }); });
+    for (const p of draw.plots) if (p.ring) { S.raw(`<g data-plot="${p.k}" style="cursor:pointer">` + pg(p.ring, `fill="${p.k === Z.now.k ? "var(--ink)" : "var(--mass1)"}" stroke="var(--ink)" stroke-width="1.2"`) + "</g>"); S.text(...mid(p.ring), String(p.k + 1), { fs: 17, b: 1, ink: p.k === Z.now.k ? "var(--bg)" : "var(--ink)" }); }
+    const seen = new Set(); for (const t of lot.streets) { if (seen.has(t.name)) continue; seen.add(t.name); const a = f.to(lot.ring[t.edge]), b = f.to(lot.ring[(t.edge + 1) % lot.ring.length]); if (Math.abs(a[0] - b[0]) < Math.abs(a[1] - b[1])) continue; const up = b[0] < a[0]; S.text((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, t.name, { dy: up ? -14 : 14, halo: "var(--bg)" }); } return S.end(); });
+}
 let look = "3d"; // only how it is seen; not a decision
 let city, refresh, current, takeSite; // the city map is drawn once and moved into each new drawing of the page
 
@@ -134,6 +159,8 @@ ArYe.stage("lot", {
     source: { label: "Where the lot comes from", type: "select", options: [["map", "Choose it on the map"], ["typed", "Type the dimensions"]], value: "map" },
     site: { type: "hidden", value: SAMPLE },
     pick: { type: "hidden", value: SAMPLE.subject },
+    // Several tax lots: roles = { bbl: { role, zfa, area, units } }. Several buildings: plan = { n, touch, w, share }. now = the building that is open.
+    roles: { type: "hidden", value: {} }, plan: { type: "hidden", value: {} }, now: { type: "hidden", value: 0 }, masses: { type: "hidden", value: {} },
     reach: { label: "Surroundings to model, distance from the lot", unit: "ft", type: "number", min: 0, max: 600, step: 25, value: 300, show: onMap },
     width: { label: "Lot width, along South street", unit: "ft", type: "number", min: 50, max: 400, step: 0.5, value: 200, show: typed },
     depth: { label: "Lot depth", unit: "ft", type: "number", min: 80, max: 200, step: 0.5, value: 100, show: typed },
@@ -143,28 +170,39 @@ ArYe.stage("lot", {
     district: { label: "Zoning district", type: "select", options: ["R6", "R6A", "R6B", "R7-1", "R7-2", "R7A", "R7D", "R7X", "R8", "R8A", "R8X"].map(d => [d, d]), value: "R7A", show: typed }
   },
   compute(v, i) {
-    let ring, streets, district, surroundings = { buildings: [], turn: 0 }, checks = [], lotParts = [];
+    let ring, streets, district, surroundings = { buildings: [], turn: 0 }, checks = [], lotParts = [], zone = null, whole = 0;
     if (typed(i)) {
       const w = r3(i.width), d = r3(i.depth);
       ring = [[0, 0], [w, 0], [w, d], [0, d]]; streets = [{ edge: 0, name: "South street", width: i.street }]; district = i.district;
       if (i.kind === "corner") streets.push({ edge: 1, name: "East street", width: i.street2 });
       checks.push({ rule: "Surroundings", measured: "None: dimensions were typed", limit: "", ok: null, source: "Choose the lot on the map to include them" });
     } else {
-      const lot = chosen(i), f = ArYe.siteFile.frame(lot); ring = f.ring; streets = f.streets; district = lot.district || "missing"; lotParts = lot.record?.city?.district || [];
+      const lot = chosen(i), Z = ZoningLot.of(i, lot), f = ArYe.siteFile.frame(Z ? Z.now : lot); ring = f.ring; streets = f.streets; district = lot.district || "missing"; lotParts = lot.record?.city?.district || [];
       const x0 = Math.min(...ring.map(p => p[0])) - i.reach, x1 = Math.max(...ring.map(p => p[0])) + i.reach, y0 = Math.min(...ring.map(p => p[1])) - i.reach, y1 = Math.max(...ring.map(p => p[1])) + i.reach;
       const near = i.site.lots.filter(l => l !== lot).flatMap(l => (l.buildings || []).map((b, k) => ({ id: `${l.id}.${k + 1}`, lot: l.name, ring: b.ring.map(f.to), height: r3(b.height), height_source: b.height_source || "missing" }))).filter(b => b.ring.some(p => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1));
-      surroundings = { buildings: near, turn: f.turn };
+      if (Z) { // what stays on the zoning lot, and the other new buildings, are surroundings of this one
+        near.push(...Z.tax.filter(p => p.built).flatMap(p => p.buildings.map((b, k) => ({ id: `${p.id}.${k + 1}`, lot: `lot ${p.no}, stays`, ring: b.ring.map(f.to), height: r3(b.height), height_source: b.height_source || "missing", stays: true }))),
+          ...Object.entries(i.masses || {}).flatMap(([id, m]) => m.parts.map((q, k) => ({ id: `${id}.${k + 1}`, lot: id.replace("B", "Building "), ring: q.ring.map(f.to), z0: r3(q.z0), height: r3(q.z1), height_source: "proposed", proposed: true }))));
+        if (!streets.length) streets = [{ edge: 0, name: "No street front", width: 0 }];
+        const at = r => r.map(f.to), tax = Z.tax.map(({ buildings, ...p }) => ({ ...p, area: r3(p.area), ring: at(p.ring), footprint: r3(p.footprint) }));
+        whole = tax.reduce((t, p) => t + p.area, 0); zone = { ring: at(lot.ring), streets: lot.streets, lots: tax, n: Z.n, touch: Z.touch, now: { k: Z.now.k, id: Z.now.id, name: Z.now.name, share: r3(Z.now.share), area: r3(area(Z.now.ring)) }, plots: Z.plots.map(p => ({ id: p.id, name: p.name, share: r3(p.share), area: r3(p.area) })), offset: f.to([0, 0]) };
+        const far2 = Z.plots.filter(p => p.ring).map(p => ({ p, d: ZoningLot.clear(p.ring, Z.keep) })).sort((a, b) => a.d - b.d)[0], near2 = far2 ? far2.d : null;
+        checks.push({ rule: "The lots and buildings fit together", measured: Z.problem || `${Z.n} new building${Z.n > 1 ? "s" : ""}, ${tax.filter(p => p.built).length} lot${tax.filter(p => p.built).length === 1 ? "" : "s"} already built`, limit: "", ok: !Z.problem, source: "Decided in this stage" });
+        if (near2 !== null) checks.push({ rule: "Distance to the building that stays", measured: `${U.n(near2, 1)} ft from the ground of ${far2.p.name}`, limit: "40 ft up to 125 ft high, 80 ft above", ok: near2 > 39.9, source: "ZR 23-371" });
+        if (Z.n > 1) checks.push({ rule: "Distance between the new buildings", measured: Z.touch ? "Side by side" : "See the zoning sheet, measured on the volumes", limit: Z.touch ? "Buildings that touch can count as one" : "40 ft up to 125 ft high, 80 ft above", ok: null, source: "ZR 23-371" });
+      }
+      surroundings = { buildings: near, turn: f.turn, ...(Z ? { others: Object.entries(i.masses || {}).map(([id, m]) => ({ id, zfa: m.zfa, units: m.units, plate: m.plate, height: m.height })) } : {}) };
       const B = ArYe.site.core({ ring }), used = (B.x1 - B.x0) * (B.y1 - B.y0) / area(ring);
       checks.push({ rule: "One straight building can use the lot", measured: used > .995 ? "The whole lot" : `${U.n(used * 100)}% of it: a rectangle of ${U.n(B.x1 - B.x0)} x ${U.n(B.y1 - B.y0)} ft`, limit: "The rest needs a wing or a second building, not drawn here yet", ok: used > .95 ? true : null, source: "Measured on the boundary" });
-      checks.push({ rule: "Existing building on the lot", measured: lot.buildings?.length ? `${lot.buildings.length}, to be demolished` : "None in the file", limit: "", ok: null, source: "The team confirms" });
+      checks.push({ rule: "Existing building on the lot", measured: Z?.keep.length ? `${Z.keep.length} stay${Z.keep.length === 1 ? "s" : ""}, ${lot.buildings.length - Z.keep.length} to be demolished` : lot.buildings?.length ? `${lot.buildings.length}, to be demolished` : "None in the file", limit: "", ok: null, source: "The team confirms" });
       const guess = near.filter(b => b.height_source === "estimated").length;
       if (near.length) checks.push({ rule: "Heights of surrounding buildings", measured: `${near.length} buildings, ${guess} with estimated height`, limit: "", ok: null, source: i.site.note });
     }
-    const a = area(ring), told = typed(i) ? 0 : chosen(i).recorded_area;
+    const a = whole || area(ring), told = typed(i) ? 0 : chosen(i).recorded_area;
     checks.push({ rule: "Lot area matches the record", measured: U.n(a, 1) + " sf", limit: told ? U.n(told, 1) + " sf, within 1%" : typed(i) ? "No recorded area to compare with" : "No recorded area in the file", ok: told ? Math.abs(a - told) <= told * 0.01 : null, source: typed(i) ? "Width x depth, typed here" : i.site.note },
       { rule: "Boundary matches the survey", measured: "No survey loaded", limit: "", ok: null, source: "The team confirms" },
       { rule: "District, and that the lot is not split between two", measured: lotParts.length > 1 ? lotParts.map(p => `${p.name} ${U.n(p.share * 100)}%`).join(", ") : district, limit: "One district", ok: lotParts.length === 1 ? true : null, source: City.word(chosen(i).record?.city) || "Zoning map, to verify" });
-    return { boundary: { ring, streets }, lot_area: a, district, surroundings, record: typed(i) ? null : chosen(i).record || null, checks };
+    return { boundary: { ring, streets }, lot_area: a, district, surroundings, record: typed(i) ? null : chosen(i).record || null, zoning_lot: zone, checks };
   },
   revit(v, i, out) {
     return [
@@ -172,7 +210,8 @@ ArYe.stage("lot", {
       { op: "param", id: "lot.area", target: "project", name: "Lot area", value: out.lot_area },
       { op: "param", id: "lot.district", target: "project", name: "Zoning district", value: out.district },
       { op: "param", id: "lot.turn", target: "project", name: "Rotation from true orientation (degrees)", value: out.surroundings.turn },
-      ...out.surroundings.buildings.map(b => ({ op: "mass", id: `lot.context.${b.id}`, name: `Existing building, ${b.lot}`, ring: b.ring, z0: 0, z1: b.height }))
+      ...(out.zoning_lot?.n > 1 ? [["building", "Building of this model", out.zoning_lot.now.name], ["offset_x", "Zero of the lot, x (ft)", out.zoning_lot.offset[0]], ["offset_y", "Zero of the lot, y (ft)", out.zoning_lot.offset[1]]].map(([id, name, value]) => ({ op: "param", id: "lot." + id, target: "project", name, value })) : []),
+      ...out.surroundings.buildings.map(b => ({ op: "mass", id: `lot.context.${b.id}`, name: `${b.proposed ? "Proposed" : "Existing"} building, ${b.lot}`, ring: b.ring, z0: b.z0 || 0, z1: b.height }))
     ];
   },
   render(el, ctx) {
@@ -187,11 +226,12 @@ ArYe.stage("lot", {
       });
     }
     const site = i.site, lot = chosen(i), n = out.surroundings.buildings.length;
-    el.innerHTML = `<div data-city></div><div style="margin-top:26px">${big}</div><div class="bar"><button class="btn" data-look="3d" aria-pressed="${look === "3d"}">3D</button><button class="btn" data-look="plan" aria-pressed="${look === "plan"}">Plan</button><label>Project lot <select data-lot-list class="btn">${site.lots.map(l => `<option value="${U.esc(l.id)}"${l === lot ? " selected" : ""}>${U.esc(l.name)}, ${U.n(area(l.ring))} sf</option>`).join("")}</select></label></div>
+    el.innerHTML = `<div data-city></div><div style="margin-top:26px">${big}</div><div data-lots></div><div class="bar" style="margin-top:26px"><button class="btn" data-look="3d" aria-pressed="${look === "3d"}">3D</button><button class="btn" data-look="plan" aria-pressed="${look === "plan"}">Plan</button><label>Project lot <select data-lot-list class="btn">${site.lots.map(l => `<option value="${U.esc(l.id)}"${l === lot ? " selected" : ""}>${U.esc(l.name)}, ${U.n(area(l.ring))} sf</option>`).join("")}</select></label></div>
       <div data-map style="margin-top:12px;border:1px solid var(--line);overflow:hidden"></div>
       <div class="legend"><span><i style="background:var(--bg);border:2px solid var(--prop)"></i>Project lot</span><span><i style="background:var(--mass2)"></i>Goes to Revit: ${n} building${n === 1 ? "" : "s"}</span><span><i style="background:var(--fill);border:1px solid var(--soft)"></i>Too far, left out</span></div>${site.left ? `<p class="note">${site.left} neighboring building${site.left > 1 ? "s have" : " has"} no height or outline in the city data, so ${site.left > 1 ? "they are" : "it is"} not drawn.</p>` : ""}
       <p class="note">Tap a neighbor to choose it instead. ${U.esc(site.label)}: ${U.esc(site.note)}.</p>
       <details><summary>Load a lot file, or the sample</summary><p>For a file written by the NYC lot reader. The file stays in this page.</p><div class="bar"><input type="file" accept=".json,application/json" aria-label="Lot file"><button class="btn" data-sample>Use the sample block</button></div><p class="bad" role="alert" data-err></p></details>`;
+    lotsPanel(el.querySelector("[data-lots]"), ctx);
     const near = new Set(out.surroundings.buildings.map(b => b.id)), map = el.querySelector("[data-map]");
     const paint = () => {
       const flat = look === "plan", P = (x, y, z = 0) => flat ? [x, -y] : [.87 * x + .5 * y, .3 * x - .45 * y - z], pg = (pts, fill, o = "") => `<polygon points="${pts.map(p => p.map(n => n.toFixed(1)).join()).join(" ")}" fill="${fill}" stroke-linejoin="round" vector-effect="non-scaling-stroke" ${o}/>`, all = [], put = a => (all.push(...a), a), G = r => put(r.map(p => P(...p)));
@@ -208,11 +248,11 @@ ArYe.stage("lot", {
       map.innerHTML = `<svg viewBox="${x} ${y} ${w} ${h}" style="width:100%" role="img" aria-label="Block with ${site.lots.length} lots; ${U.esc(lot.name)} is the project">${ground}${names}${blocks}${tag(P(...mid(lot.ring)), U.n(out.lot_area) + " sf", 1)}</svg>`;
     };
     paint();
-    const pick = id => id && id !== lot.id && set("pick", id, "Another lot chosen");
+    const pick = id => id && id !== lot.id && set({ pick: id, roles: {}, plan: {}, now: 0, masses: {} }, "Another lot chosen");
     map.onclick = e => pick(e.target.closest("[data-lot]")?.dataset.lot);
     el.querySelector("[data-lot-list]").onchange = e => { e.stopPropagation(); pick(e.target.value); };
     el.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { look = b.dataset.look; el.querySelectorAll("[data-look]").forEach(q => q.setAttribute("aria-pressed", q === b)); paint(); });
-    const open = q => { const s = ArYe.siteFile.clean(q), bad = ArYe.siteFile.problem(s); if (bad) { el.querySelector("[data-err]").textContent = bad; return bad; } set({ site: s, pick: s.subject }, `Project lot: ${s.lots.find(l => l.id === s.subject)?.name || "new block"}`); };
+    const open = q => { const s = ArYe.siteFile.clean(q), bad = ArYe.siteFile.problem(s); if (bad) { el.querySelector("[data-err]").textContent = bad; return bad; } set({ site: s, pick: s.subject, roles: {}, plan: {}, now: 0, masses: {} }, `Project lot: ${s.lots.find(l => l.id === s.subject)?.name || "new block"}`); };
     current = () => i.pick; takeSite = open;
     const slot = el.querySelector("[data-city]"); slot.parentNode.classList.add("waits"); if (city) { slot.append(city); refresh?.(); } else { slot.append(city = document.createElement("div")); refresh = CityMap.open(city, { chosen: () => current(), use: s => takeSite(s), ask: q => document.dispatchEvent(new CustomEvent("arye-ask", { detail: q })) }); }
     el.querySelector("[data-sample]").onclick = () => open(SAMPLE);

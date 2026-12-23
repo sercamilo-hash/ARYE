@@ -1,9 +1,9 @@
 {
   "stages": [
-    {"id": "lot", "name": "Project and lot", "reads": [], "delivers": ["boundary", "lot_area", "district", "surroundings", "record"],
+    {"id": "lot", "name": "Project and lot", "reads": [], "delivers": ["boundary", "lot_area", "district", "surroundings", "record", "zoning_lot"],
      "claude": null, "code": ["Finds the lot, its boundary and the buildings around it", "exists"], "team": "Confirms which lots are included",
      "roles": ["measurer"]},
-    {"id": "zoning", "name": "Zoning analysis", "reads": ["boundary", "lot_area", "district", "record"], "delivers": ["far", "max_height", "setbacks", "program", "max_units"],
+    {"id": "zoning", "name": "Zoning analysis", "reads": ["boundary", "lot_area", "district", "record", "zoning_lot"], "delivers": ["far", "max_height", "setbacks", "program", "max_units"],
      "claude": ["Reads the reviewed version and flags what does not add up", "missing"], "code": ["Calculates in the team's Excel", "exists"], "team": "Makes it and reviews it",
      "roles": ["zoning-intake"]},
     {"id": "rules", "name": "HPD and MIH rules", "reads": ["program"], "delivers": ["unit_sizes", "min_frontage"],
@@ -32,7 +32,7 @@
      "roles": ["measurer", "quality-control"]}
   ],
   "values": {
-    "boundary": "lot boundary", "record": "city zoning record", "surroundings": "surrounding buildings", "lot_area": "lot area", "district": "zoning district",
+    "boundary": "lot boundary", "record": "city zoning record", "zoning_lot": "tax lots, existing and new", "surroundings": "surrounding buildings", "lot_area": "lot area", "district": "zoning district",
     "far": "FAR", "max_height": "maximum height", "setbacks": "setbacks and yards", "program": "program (MIH, UAP)",
     "max_units": "maximum units",
     "unit_sizes": "unit sizes", "min_frontage": "minimum frontage",

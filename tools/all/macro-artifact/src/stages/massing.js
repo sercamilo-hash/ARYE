@@ -37,7 +37,7 @@ function massing(v, i) {
   else {
     if (gaps) add('Floors without a gap', gaps + ' missing', 'None', false, 'Measured on the volume');
     // Floor area: permitted ZFA from Zoning, percentage from Concept, so neither is typed twice.
-    if (v.setbacks.zfa) { const lim = v.setbacks.zfa; add('Zoning floor area', `${U.n(zfa)} sf (${counted}% of ${U.n(gross)} gross)`, `${U.n(lim)} sf (FAR ${v.far})`, zfa <= lim + 1, SRC + '. Percentage from Concept, an office assumption') }
+    if (v.setbacks.zfa != null) { const lim = v.setbacks.zfa; add('Zoning floor area', `${U.n(zfa)} sf (${counted}% of ${U.n(gross)} gross)`, `${U.n(lim)} sf (${v.setbacks.own ? 'its part of the zoning lot' : `FAR ${v.far}`})`, zfa <= lim + 1, SRC + '. Percentage from Concept, an office assumption') }
     else add(`Zoning floor area against FAR ${v.far}`, `${U.n(zfa)} sf`, 'Permitted area does not reach this stage', null, SRC);
     add('Height to the roof', U.n(height, 2) + ' ft', U.n(v.max_height, 2) + ' ft', height <= v.max_height + 1e-6, SRC);
     // Setback above the base, measured from the street wall that is actually built below it.

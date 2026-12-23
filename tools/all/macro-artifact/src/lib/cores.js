@@ -18,7 +18,7 @@ const Cores = (() => {
     const W = Math.max(20, gross / depth), st = SIZE.stair.w * SIZE.stair.d, b = SIZE.bank(o.lifts || 2), corridor = W * (o.corridor || 5.5), stairs = 2 * st, lifts = b.w * b.d, rooms = 2 * SIZE.room * b.d, walls = 2 * (W + depth) + W / 24 * (depth - 6) * 2 / 3, units = Math.max(0, gross - corridor - stairs - lifts - rooms - walls), n = units / (o.average || 650);
     // Not floor area: half the corridor (23-232), 3 sf of trash room a unit (23-233), pipe chases and mechanical closets as in the office sets.
     const out = [["Half of the corridor", corridor / 2, "ZR 23-232"], ["Trash room, 3 sf a unit", Math.min(3 * n, SIZE.room * b.d), "ZR 23-233"], ["Pipe chases and mechanical closets", gross * 0.052, "ZR 12-10, 5.2% in office sets"], ...(o.low ? [["Ultra low energy building, 5%", gross * 0.05, "ZR 12-10"]] : [])], less = out.reduce((a, q) => a + q[1], 0);
-    return { gross, parts: [["Units, inside walls", units], ["Corridor", corridor], ["Two stairs", stairs], [`${o.lifts || 2} elevator${(o.lifts || 2) > 1 ? "s" : ""}`, lifts], ["Trash and electrical", rooms], ["Walls", walls]], out, zfa: gross - less, counted: (gross - less) / gross * 100, net: units / gross * 100 };
+    return { gross, parts: [["Units, inside walls", units], ["Corridor", corridor], ["Two stairs", stairs], [`${o.lifts || 2} elevator${(o.lifts || 2) > 1 ? "s" : ""}`, lifts], ["Trash and electrical", rooms], ["Walls", walls]], out, zfa: gross - less, counted: Math.max(50, (gross - less) / gross * 100), net: units / gross * 100 };
   }
   return { SIZE, SOURCE, SCHEMES, DEAD, WALK, floor };
 })();

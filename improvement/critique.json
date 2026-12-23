@@ -668,5 +668,135 @@
   "change": "A choice of three: equal, within 6 in, within 18 in.",
   "state": "done",
   "why": ""
+ },
+ {
+  "id": "C68",
+  "round": 12,
+  "critic": "page",
+  "where": "Project and lot",
+  "what": "Fewer buildings gave one building the decisions and the Revit record of another.",
+  "change": "The ones left out are kept aside and come back.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C69",
+  "round": 12,
+  "critic": "page",
+  "where": "Project and lot",
+  "what": "Choosing the neighbor lot dropped the name of a new project.",
+  "change": "A project of the person keeps its name when its lot changes.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C70",
+  "round": 12,
+  "critic": "page",
+  "where": "Project and lot",
+  "what": "A building with a 0% share showed a negative floor area.",
+  "change": "It shows no floor area and says how to solve it.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C71",
+  "round": 12,
+  "critic": "page",
+  "where": "Revit model",
+  "what": "The figures read NaN rooms.",
+  "change": "Rooms are listed only when they go.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C72",
+  "round": 12,
+  "critic": "page",
+  "where": "Zoning analysis",
+  "what": "The distance between buildings passed without being measured, and two grounds overlapped.",
+  "change": "It is measured on the volumes, and both sides stop at one middle line.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C73",
+  "round": 12,
+  "critic": "page",
+  "where": "Revit model",
+  "what": "Choosing an element brought back old exclusions.",
+  "change": "A choice starts from what is on screen.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C74",
+  "round": 12,
+  "critic": "page",
+  "where": "Revit model",
+  "what": "The count promised changes that were not approved.",
+  "change": "It says how many are approved and ready, and which stage is next.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C75",
+  "round": 12,
+  "critic": "page",
+  "where": "Project and lot",
+  "what": "Half of the floor area was not used and nothing said so.",
+  "change": "The table and the panel say how much is not used.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C76",
+  "round": 12,
+  "critic": "page",
+  "where": "Zoning analysis",
+  "what": "A dormer was read as part of the base, and the sheet said it does not comply.",
+  "change": "A part over 40% of the street wall or less is a dormer.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C77",
+  "round": 12,
+  "critic": "quality",
+  "where": "Revit model",
+  "what": "Masses only in a new model was refused by Revit: it waited for a stage that sends nothing.",
+  "change": "Nothing waits for a stage left out.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C78",
+  "round": 12,
+  "critic": "quality",
+  "where": "Revit model",
+  "what": "Elements were removed in Revit before anyone approved the new choice.",
+  "change": "The approved choice counts until the new one is approved.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C79",
+  "round": 12,
+  "critic": "quality",
+  "where": "Project and lot",
+  "what": "Restoring the approved lot, or a building that stopped fitting, mixed the decisions of two buildings.",
+  "change": "Each building keeps its own, and the first that fits opens.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C80",
+  "round": 12,
+  "critic": "quality",
+  "where": "Project and lot",
+  "what": "Grounds shared land on irregular lots, and one was closer than 40 ft to a building that stays.",
+  "change": "They stop at a common line or at 40 ft, or the page says the problem.",
+  "state": "done",
+  "why": ""
  }
 ]

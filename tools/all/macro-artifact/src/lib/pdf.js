@@ -33,6 +33,12 @@ const Pdf = (() => {
         cols.forEach((c, m) => c.slice(from, from + k).forEach((t, q) => t[0] === "\u0001" ? d.text(X[m] + pad, y + 9 + q * LH, t.slice(1), S, { b: 1 }) : d.text(X[m] + pad, y + 9 + q * LH, t, S)));
         sides(y, y + hh); for (const x of X.slice(1, 3)) d.line(x, y, x, y + hh, 0.3); y += hh; d.line(L, y, 756, y, from + k < lines ? 0.2 : 0.5); from += k; }
     }
+    if (o.lots) { // floor area by tax lot: existing beside development
+      const T = o.lots, n = T.lots.length + 1, W = 756 - L, first = 210, w = (W - first) / n, H = 15, need = 30 + (T.rows.length + 1) * H + 30; if (y + need > bottom) start(); else y += 14; const t0 = y; d.line(L, y, 756, y, 1); d.box(L, y, W, 14, 0.75); d.text((L + 756) / 2, y + 9.8, "FLOOR AREA BY TAX LOT, SF", 8, { b: 1, a: "middle" }); y += 14; d.line(L, y, 756, y);
+      const col = k => L + first + w * k, put = (cells, o2) => cells.forEach((c, k) => c === "" || d.text(col(k + 1) - pad, y + 10, c, S, { a: "end", ...o2 })); T.lots.forEach((p, k) => p.built && d.box(col(k), y, w, 24 + T.rows.length * H, 0.93)); put([...T.lots.map(p => "LOT " + p.no), "ZONING LOT"], { b: 1 }); y += 9; put([...T.lots.map(p => p.built ? "EXISTING" : "DEVELOPMENT"), ""], {}); y += H; d.line(L, y, 756, y, 0.5);
+      for (const r of T.rows) { d.text(L + pad, y + 10, up(r.name) + (r.zr ? `  (ZR ${r.zr})` : ""), r.name.length > 36 ? 6 : S, { b: r.sum }); put([...r.cells.map(c => c === null ? "" : c.toLocaleString("en-US")), r.total.toLocaleString("en-US")], { b: r.sum }); y += H; d.line(L, y, 756, y, r.sum ? 0.8 : 0.3); }
+      for (let k = 0; k < n; k++) d.line(col(k), t0 + 14, col(k), y, 0.3); sides(t0, y); d.line(L, y, 756, y, 1); if (T.lots.some(p => p.built && p.source !== "typed")) { d.text(L + pad, y + 11, "TO VERIFY: THE EXISTING FLOOR AREA COMES FROM THE CITY RECORD OR AN ESTIMATE, NOT FROM A SURVEY.", 6, { b: 1 }); y += 14; }
+    }
     if (o.draw) { start(); o.draw(d, { L, R: 756, y: y + 20, bottom }); }
     for (let k = 0; k < d.count; k++) d.on(k, () => { d.text(756, 1200, `${up(o.name)} - ZONING ANALYSIS - PAGE ${k + 1} OF ${d.count}`, 6.5, { a: "end" }); d.text(28, 1200, `AR|YE   ${o.date}   VALUES MARKED TO VERIFY ARE NOT CONFIRMED BY THE OFFICE`, 6.5); });
     return d.end();
