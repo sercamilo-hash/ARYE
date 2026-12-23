@@ -21,7 +21,7 @@
     {"id": "blocking", "name": "Blocking", "reads": ["footprint", "cores", "unit_mix", "unit_sizes", "min_frontage"], "delivers": ["units", "typical_floors"],
      "claude": ["Critiques every plan as an architect", "missing"], "code": ["Places the units and measures them", "missing"], "team": "Chooses, corrects and locks units",
      "roles": ["generator", "measurer", "architect-critic"]},
-    {"id": "massing", "name": "Massing", "reads": ["first_volume", "typical_floors", "floor_heights", "max_height", "setbacks", "far"], "delivers": ["volume", "levels"],
+    {"id": "massing", "name": "Massing", "reads": ["first_volume", "typical_floors", "units", "area_share", "floor_heights", "max_height", "setbacks", "far"], "delivers": ["volume", "levels"],
      "claude": ["Critiques the volume and how it meets the street", "missing"], "code": ["Stacks floors, measures ZFA and height", "partial"], "team": "Approves the volume",
      "roles": ["generator", "measurer", "architect-critic"]},
     {"id": "types", "name": "Unit types", "reads": ["units"], "delivers": ["unit_types"],

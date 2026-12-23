@@ -1,7 +1,8 @@
-const T = ["studio", "br1", "br2", "br3"];
+const T = ["studio", "br1", "br2", "br3"], frontOf = i => i.room === "8" ? FRONT8 : FRONT;
 const HPD = { studio: [300, 350], br1: [500, 550], br2: [650, 725], br3: [850, 950] };
 const UAP = { studio: 400, br1: 575, br2: 775, br3: 950 };
 const FRONT = { studio: 10, br1: 19, br2: 28, br3: 37 };
+const FRONT8 = { studio: 10, br1: 16.4, br2: 25, br3: 33.4 }; // rooms 8 ft wide between walls, as in the office layouts of 2026
 const HS = "HPD sizes used in office studies", US = "ZR 27-16, MIH and UAP sites", FS = "Frontages used in office studies";
 const names = l => l.map(t => U.types[t]).join(", ");
 
@@ -20,6 +21,7 @@ ArYe.stage("rules", {
     copied: { type: "hidden", value: {} },
     own: { type: "hidden", value: {} }, // {type: [min, max]}, net sf, without the home office
     office: { type: "hidden", value: {} }, // {type: sf of the home office}
+    room: { label: "Narrowest room", type: "select", options: [["9", "9 ft, office frontage rule"], ["8", "8 ft, newer office layouts"]], value: "9" },
     over: { label: "Largest unit above a ZR 27-16 minimum, office assumption", show: i => i.set === "uap", unit: "%", type: "number", min: 0, max: 40, step: 1, value: 10 }
   },
   compute(v, i) {
@@ -32,8 +34,8 @@ ArYe.stage("rules", {
     if (!zr && B.kind === "uap") checks.push({ rule: "Rules match the program", measured: `ZR 27-16 minimums used for ${N}`, limit: `Rules for ${N}`, ok: false, source: US + ", to verify" });
     if (N === "Market") checks.push({ rule: "Rules for market-rate units", measured: "HPD and ZR 27-16 may not apply", limit: "Missing", ok: null, source: "The team confirms" });
     const O = T.filter(t => unit_sizes[t].office); if (O.length) checks.push({ rule: "Home office is not counted as a bedroom", measured: O.map(t => `${U.types[t]}: ${unit_sizes[t].office} sf added`).join("; "), limit: "The team confirms how HPD and DOB read it", ok: null, source: "Office practice, to verify" });
-    checks.push({ rule: "Minimum frontage by unit type", measured: "Checked on each unit in Blocking", limit: T.map(t => FRONT[t]).join(", ") + " ft", ok: null, source: FS + ", page missing, to verify" });
-    return { unit_sizes, min_frontage: { ...FRONT }, checks };
+    checks.push({ rule: "Minimum frontage by unit type", measured: "Checked on each unit in Blocking", limit: T.map(t => frontOf(i)[t]).join(", ") + " ft", ok: null, source: i.room === "8" ? "Rooms 8 ft wide, office layouts of December 2026, to verify" : FS + ", page missing, to verify" });
+    return { unit_sizes, min_frontage: { ...frontOf(i), ...(i.room === "8" ? { room: 8 } : {}) }, checks };
   },
   revit(v, i, out) {
     const p = (id, name, value) => ({ op: "param", id: "rules." + id, target: "project", name, value });
@@ -52,7 +54,7 @@ ArYe.stage("rules", {
       <div class="rkey"><span><i class="hpd"></i>HPD</span><span><i class="zr"></i>ZR 27-16, MIH and UAP minimum</span></div>${T.map(row).join("")}
       <div class="bar"><button type="button" class="btn" data-set="hpd" aria-pressed="${i.set === "hpd"}">Use HPD sizes</button><button type="button" class="btn" data-set="uap" aria-pressed="${i.set === "uap"}">Use ZR 27-16 minimums</button></div></div>
       <div><h3>Smallest unit of each type, to scale</h3><div style="margin-top:10px"></div><p class="note">Width is the minimum frontage. Not a unit plan.</p></div></div>
-      <details data-more="rules-src"><summary>Where each number comes from</summary><div class="scroll"><table style="min-width:640px"><thead><tr><th>Rule</th><th>Value</th><th>Measured</th><th>Source</th><th>Status</th><th>In use</th></tr></thead><tbody>${T.map(t => rule(name(t) + " size", HPD[t].join("-") + " sf", "Net, wall face missing", HS + ". Page missing", B.kind === "hpd")).join("")}${T.map(t => rule(name(t) + " minimum", UAP[t] + " sf", "Net, inside walls", US, B.kind === "uap")).join("")}${T.map(t => rule(name(t) + " frontage", FRONT[t] + " ft minimum", "Along the facade", FS + ". Page missing", true)).join("")}</tbody></table></div>
+      <details data-more="rules-src"><summary>Where each number comes from</summary><div class="scroll"><table style="min-width:640px"><thead><tr><th>Rule</th><th>Value</th><th>Measured</th><th>Source</th><th>Status</th><th>In use</th></tr></thead><tbody>${T.map(t => rule(name(t) + " size", HPD[t].join("-") + " sf", "Net, wall face missing", HS + ". Page missing", B.kind === "hpd")).join("")}${T.map(t => rule(name(t) + " minimum", UAP[t] + " sf", "Net, inside walls", US, B.kind === "uap")).join("")}${T.map(t => rule(name(t) + " frontage", out.min_frontage[t] + " ft minimum", "Along the facade", FS + ". Page missing", true)).join("")}</tbody></table></div>
       ${B.kind === "uap" ? `<p class="note">ZR 27-16 gives no maximum here. The page uses the minimum plus ${i.over}%, an office assumption.</p>` : ""}</details>`;
     el.querySelectorAll("[data-set]").forEach(b => { b.onclick = () => set("set", b.dataset.set); });
     const now = structuredClone(B.sizes), round = x => Math.round(x / STEP) * STEP, move = (t, k, x) => { const q = now[t]; q[k] = Math.max(LO, Math.min(HI, x)); if (q[1] < q[0] + STEP) { q[1 - k] = k ? q[1] - STEP : q[0] + STEP; if (q[0] < LO) now[t] = [LO, LO + STEP]; if (q[1] > HI) now[t] = [HI - STEP, HI]; } }; // one end pushes the other
@@ -65,10 +67,10 @@ ArYe.stage("rules", {
     el.querySelectorAll("[data-oa]").forEach(q => { q.onchange = e => { e.stopPropagation(); const x = parseFloat(q.value); office(q.dataset.oa, Number.isFinite(x) ? Math.max(60, Math.min(200, Math.round(x))) : i.office[q.dataset.oa]); }; });
     const plans = [...el.querySelectorAll(":scope > div")].find(x => x.style.display === "grid").children[1];
     ArYe.site.fit(plans.children[1], W => {
-      const D = T.map(t => out.unit_sizes[t].min / FRONT[t]), max = Math.max(...D), cols = W < 430 ? 2 : 4, cell = W / cols, s = Math.min((cell - 18) / 37, 150 / max), RH = max * s + 78, g = [];
+      const D = T.map(t => out.unit_sizes[t].min / out.min_frontage[t]), max = Math.max(...D), cols = W < 430 ? 2 : 4, cell = W / cols, s = Math.min((cell - 18) / 37, 150 / max), RH = max * s + 78, g = [];
       T.forEach((t, k) => {
-        const cx = (k % cols + 0.5) * cell, base = Math.floor(k / cols) * RH + max * s + 6, w = FRONT[t] * s, h = D[k] * s;
-        g.push(`<rect x="${(cx - w / 2).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--${t})" stroke="var(--unit)"/><path d="M${(cx - w / 2).toFixed(1)} ${base.toFixed(1)}h${w.toFixed(1)}" stroke="var(--ink)" stroke-width="2"/>` + [U.types[t], `${out.unit_sizes[t].min} sf`, `${FRONT[t]} x ${U.n(D[k], 1)} ft`].map((x, n) => `<text x="${cx.toFixed(1)}" y="${(base + 20 + n * 17).toFixed(1)}" font-size="13" font-weight="${n ? 400 : 600}" text-anchor="middle">${x}</text>`).join(""));
+        const cx = (k % cols + 0.5) * cell, base = Math.floor(k / cols) * RH + max * s + 6, w = out.min_frontage[t] * s, h = D[k] * s;
+        g.push(`<rect x="${(cx - w / 2).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--${t})" stroke="var(--unit)"/><path d="M${(cx - w / 2).toFixed(1)} ${base.toFixed(1)}h${w.toFixed(1)}" stroke="var(--ink)" stroke-width="2"/>` + [U.types[t], `${out.unit_sizes[t].min} sf`, `${out.min_frontage[t]} x ${U.n(D[k], 1)} ft`].map((x, n) => `<text x="${cx.toFixed(1)}" y="${(base + 20 + n * 17).toFixed(1)}" font-size="13" font-weight="${n ? 400 : 600}" text-anchor="middle">${x}</text>`).join(""));
       });
       const H = (RH * 4 / cols).toFixed(1);
       return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Smallest outline of each unit type">${g.join("")}</svg>`;

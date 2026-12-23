@@ -12,6 +12,7 @@ const Cores = (() => {
     ends: ["Two end cores", "One elevator and one stair at each end. No dead ends and one long run of units."],
     offset: ["Offset core", "Elevators and a stair together on one side, second stair on the other. Compact, but the walk to the elevator is long."],
     scissor: ["Scissor stair", "Two exits in one enclosure, beside the elevators. Smallest core. The two doors are close, so it only suits a small floor."],
+    split: ["Split core", "Elevators on one side of the corridor and a scissor stair on the other, both in the middle. The units beside them wrap around, so more units fit on each floor."],
     corner: ["Corner core", "For L and U plans. Elevators, stair and rooms fill the inside corner, where no unit gets light. What is left goes to the unit beside it."]
   };
   // What a typical floor of this size gives to core, corridor, walls and units, before any plan exists.

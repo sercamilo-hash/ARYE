@@ -958,5 +958,25 @@
   "change": "Every stage opens with all the buildings, drawn together and compared in a table, and each one opens in detail from there. Asked by the office.",
   "state": "done",
   "why": "Done. One approval covers all the buildings, and the count of failing checks is by building."
+ },
+ {
+  "id": "C97",
+  "round": 15,
+  "critic": "architect",
+  "where": "Blocking, split core",
+  "what": "Two doors at the east end opened onto the trash room instead of the corridor.",
+  "change": "The entry stays on the corridor that is left, and the layout is mirrored when needed.",
+  "state": "done",
+  "why": "Drawn floor by floor and tested"
+ },
+ {
+  "id": "C98",
+  "round": 15,
+  "critic": "architect",
+  "where": "Massing, phone",
+  "what": "The zoning floor area of the deductions table is at the end of a wide table, so it has to be scrolled to.",
+  "change": "Keep the last column in view while the table scrolls.",
+  "state": "proposed",
+  "why": "Seen at 390 px"
  }
 ]

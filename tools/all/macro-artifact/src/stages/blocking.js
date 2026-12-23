@@ -2,7 +2,7 @@
 // 1. Each strip is cut by locked units into runs. 2. Every set of units that fills a run exactly is listed.
 // 3. A beam search picks the sets that together come closest to the mix. 4. Units are ordered and walls placed.
 const T = ["studio", "br1", "br2", "br3"], SHORT = { studio: "Stu", br1: "1BR", br2: "2BR", br3: "3BR" }, BEDS = { studio: 0, br1: 1, br2: 2, br3: 3 };
-const EXT = 1, COR = 0.5, PARTY = 2 / 3, HALF = PARTY / 2, CORE = 0.5, EPS = 1e-6, GRID = 0.5, SHALLOW = 14, DOOR = 10, ROOM = 9; // DOOR: least width at the corridor of a unit that wraps the core. ROOM: least depth of a room behind it
+const EXT = 1, COR = 0.5, PARTY = 2 / 3, HALF = PARTY / 2, CORE = 0.5, EPS = 1e-6, GRID = 0.5, SHALLOW = 14, DOOR = 10, ROOM = 9, NECK = 6.5; // NECK: the same width when rooms may be 8 ft wide and the entry is a passage beside the core. DOOR: least width at the corridor of a unit that wraps the core. ROOM: least depth of a room behind it
 const OPTIONS = {
   mix: ["Closest to the mix", "Gets as near as possible to the target percentages."],
   corners: ["3 bedrooms at the corners", "Uses the building corners for the largest units, then gets close to the mix."],
@@ -30,7 +30,7 @@ function fills(W, R, need = W) { // need: the most the units must be able to rea
 
 // The space behind the stairs and elevators has windows but no corridor. The unit beside it takes it as rooms:
 // more area and more front for the same corridor length. p = { area, front } of that space.
-const plus = (dn, sizes, front, ...ps) => T.map(t => { const A = ps.reduce((a, p) => a + p.area, 0), L = ps.reduce((a, p) => a + p.front, 0), lo = Math.max(DOOR, front[t] - L, (sizes[t].min - A) / dn), hi = (sizes[t].max - A) / dn; return { t, lo: lo + PARTY, hi: hi + PARTY, ok: dn > 0 && lo <= hi + EPS && !(t === "studio" && ps.some(p => p.dark)) && !(t === "br3" && ps.some(p => p.tail)) }; }); // a studio has no use for a room without a window, and beside an end stair the third bedroom would be reached through the second
+const plus = (dn, sizes, front, ...ps) => T.map(t => { const A = ps.reduce((a, p) => a + p.area, 0), L = ps.reduce((a, p) => a + p.front, 0), lo = Math.max(front.room ? NECK : DOOR, front[t] - L, (sizes[t].min - A) / dn), hi = (sizes[t].max - A) / dn; return { t, lo: lo + PARTY, hi: hi + PARTY, ok: dn > 0 && lo <= hi + EPS && !(t === "studio" && ps.some(p => p.dark)) && !(t === "br3" && ps.some(p => p.tail)) }; }); // a studio has no use for a room without a window, and beside an end stair the third bedroom would be reached through the second
 // Like fills, when one or both end units have that extra space. Each set remembers which types go at the ends.
 function fillsEnds(W, R, RL, RR, Rb) {
   const full = new Map(), part = []; let least = Infinity;
@@ -101,7 +101,7 @@ function shareBacks(groups, F, v) {
   // A piece only counts while every zone from the unit on is deep enough to be a room.
   const good = Z => Z.every(z => z.d >= ROOM && (!z.dark || z.w >= 3)), sum = Z => ({ zones: Z, area: Math.max(0, Z.reduce((t, z) => t + z.w * (z.d - EXT - CORE), 0) - (Z.length ? CORE * 0 : 0)), front: Z.reduce((t, z) => t + (z.dark ? 0 : z.w), 0), dark: Z.reduce((t, z) => t + (z.dark ? z.w * z.d : 0), 0) }); // a dark zone adds area, never front
   for (const p of F.plates) {
-    const of = b => groups.filter(g => g.plates[0] === p.id && (b.turn ? g.strip.id === b.strip : !g.strip.turn && g.strip.facade === "N"));
+    const of = b => groups.filter(g => g.plates[0] === p.id && (b.turn ? g.strip.id === b.strip : b.side ? g.street && b.zones.every(z => near(z.y, g.strip.y)) : !g.strip.turn && g.strip.facade === "N"));
     const at = (p.backs || F.backs).filter(b => of(b).length).map(b => { const gs = of(b), run = (e, side) => { for (const g of gs) { if (!near(side ? g.strip.x : g.strip.x + g.strip.w, e)) continue; const r = side ? g.runs.find(q => near(q.x, e)) : g.runs.find(q => near(q.x + q.w, e)); return r ? { r } : { u: g.fixed.find(u => near(side ? u.x : u.x + u.w, e)), g }; } return null; }; return { b, gs, L: run(b.x, 0), R: run(b.x + b.w, 1) }; });
     const refit = r => { const g = r.g; if (!r.pl && !r.pr) { r.RL = r.RR = r.Rb = null; r.sets = fills(r.w - r.extra, g.R); return; } const S = [g.dn, g.sizes || v.unit_sizes, g.front || v.min_frontage]; r.RL = r.pl ? plus(...S, r.pl) : null; r.RR = r.pr ? plus(...S, r.pr) : null; r.Rb = r.pl && r.pr ? plus(...S, r.pl, r.pr) : null; r.sets = fillsEnds(r.w - r.extra, g.R, r.RL, r.RR, r.Rb); };
     const put = (q, a, c) => { const { b, L, R } = q, ZL = a ? cut(b, b.x, b.x + b.w * a / 8) : [], ZR = c ? cut(b, b.x + b.w * (1 - c / 8), b.x + b.w) : []; if (!good(ZL) || !good(ZR)) return false; if (L?.r) L.r.pr = ZL.length ? { ...sum(ZL), tail: b.turn } : null; if (R?.r) R.r.pl = ZR.length ? { ...sum(ZR), tail: b.turn } : null; q.a = a; q.c = c; for (const r of new Set([L?.r, R?.r].filter(Boolean))) refit(r); return true; };
@@ -144,7 +144,8 @@ function setup(v, i) {
   locks.good.filter(l => !l.used).forEach(l => lost.push(l));
   // Upper street strips are solved against the walls below, the rest by search.
   const S = groups.filter(g => g.street).sort((a, b) => b.n * b.strip.w - a.n * a.strip.w || b.strip.d - a.strip.d);
-  return { plates, groups, main: groups.filter(g => !g.street || g === S[0]), after: S.slice(1), want, lost, bad: locks.bad, backs };
+  const halves = plates.some(p => (p.backs || []).some(b => b.side)); // the stair cuts the street side: every piece of it is solved by the search
+  return { halves, plates, groups, main: groups.filter(g => halves || !g.street || g === S[0]), after: halves ? [] : S.slice(1), want, lost, bad: locks.bad, backs };
 }
 
 const dev = (c, mix) => { const n = c[0] + c[1] + c[2] + c[3]; return n ? T.reduce((s, t, k) => s + Math.abs(c[k] / n * 100 - mix[t]), 0) / 2 : 100; };
@@ -195,7 +196,7 @@ function build(P, sol, v) {
     const units = us.map((u, n) => {
       const cl = Math.abs(u.x - g.x0) < 0.01, cr = Math.abs(u.x + u.w - g.x1) < 0.01, sl = Math.abs(u.x - s.x) < 0.01, sr = Math.abs(u.x + u.w - s.x - s.w) < 0.01;
       const wl = cl ? EXT : sl ? CORE : HALF, wr = cr ? EXT : sr ? CORE : HALF, front = u.w - wl - wr, sx = u.s ?? u.x, sw = u.sw ?? u.w, run = g.runs.find(r => r.pl || r.pr ? sx > r.x - 0.01 && sx + sw < r.x + r.w + 0.01 : false), pz = [...(run?.pl && Math.abs(sx - run.x) < 0.01 ? [run.pl] : []), ...(run?.pr && Math.abs(sx + sw - run.x - run.w) < 0.01 ? [run.pr] : [])], more = pz.reduce((t, p) => t + p.area, 0), wide = pz.reduce((t, p) => t + p.front, 0); let id = name(g, u); while (seen.has(id)) id += "b"; seen.add(id);
-      return { id, type: T[u.k], x: r3(u.x), y: r3(s.y), w: r3(u.w), d: r3(s.d), net: Math.round((front * g.dn + more) * 10) / 10, front: r3(front + wide), ...(pz.length ? { bays: pz.flatMap(p => p.zones), more: r3(more), wide: r3(wide) } : {}), at: r3(sx), long: r3(sw), ...(v.unit_sizes[T[u.k]].office ? { office: v.unit_sizes[T[u.k]].office } : {}), facade: s.facade, door: [0, 0], wl: r3(wl), wr: r3(wr), corner: cl || cr, ends: [cl ? "W" : "", cr ? "E" : ""].join(""), lock: u.lock || "", strip: s.id, group: g.plates[0], ...(g.cut ? shaped(g, u.x, u.w, wl, wr, pz) : {}) };
+      return { id, type: T[u.k], x: r3(u.x), y: r3(s.y), w: r3(u.w), d: r3(s.d), net: Math.round((front * g.dn + more) * 10) / 10, front: r3(front + wide), ...(pz.length ? { bays: pz.flatMap(p => p.zones), more: r3(more), wide: r3(wide) } : {}), at: r3(sx), long: r3(sw), ...(v.min_frontage.room ? { room: v.min_frontage.room } : {}), ...(v.unit_sizes[T[u.k]].office ? { office: v.unit_sizes[T[u.k]].office } : {}), facade: s.facade, door: [0, 0], wl: r3(wl), wr: r3(wr), corner: cl || cr, ends: [cl ? "W" : "", cr ? "E" : ""].join(""), lock: u.lock || "", strip: s.id, group: g.plates[0], ...(g.cut ? shaped(g, u.x, u.w, wl, wr, pz) : {}) };
     });
     // Space behind the core whose neighbour is a gap, not a unit, stays as storage.
     for (const r of g.runs) for (const [p, e] of [[r.pl, r.x], [r.pr, r.x + r.w]]) if (p && !us.some(u => Math.abs((p === r.pl ? u.x : u.x + u.w) - e) < 0.01)) p.zones.forEach(z => stores.push({ ...(g.strip.turn ? { ...z, x: z.y, y: z.x, w: z.d, d: z.w } : z), plates: g.plates }));
@@ -214,6 +215,9 @@ function build(P, sol, v) {
     str.forEach(u => { if (!u.door[0]) { const s = spot(u).filter(x => x >= u.x + u.wl + 1.5 && x <= u.x + u.w - u.wr - 1.5), far = x => Math.min(99, ...rear.map(q => Math.abs(q.door[0] - x))); u.door = [r3(s.find(x => far(x) >= 4) ?? s.sort((a, b) => far(b) - far(a))[0] ?? u.x + u.w / 2), r3(u.y + u.d)]; } }); }
   // On a plan that follows the lot the corridor can end before the last unit does: its door stays on the corridor.
   const cor = v.footprint.corridor; for (const g of P.groups) if (g.cut || g.strip.x < cor.x - 0.01 || g.strip.x + g.strip.w > cor.x + cor.w + 0.01) if (!g.strip.turn) for (const u of done.get(g).units) { const a = Math.max(u.x + u.wl, cor.x) + 1.5, b = Math.min(u.x + u.w - u.wr, cor.x + cor.w) - 1.5; u.door = [r3(a > b ? (a + b) / 2 : Math.max(a, Math.min(b, u.door[0]))), g.S ? cor.y : r3(cor.y + cor.d)]; if (b - a < 0.2) u.shut = true; }
+  // A room at the end of the corridor hides part of the last units: their entry has to stay on what is left. With 8 ft rooms the
+  // door also moves to the entry of the layout.
+  for (const g of P.groups) if (!g.strip.turn && !g.cut) for (const u of done.get(g).units) { if (P.halves && (u.x < cor.x - 0.01 || u.x + u.w > cor.x + cor.w + 0.01)) u.lane = [cor.x, r3(cor.x + cor.w)]; const e = u.room && !u.shut && Rooms.of(u).rooms.find(q => q.name === "Entry"); if (e) { const a = Math.max(e.x, cor.x), b = Math.min(e.x + e.w, cor.x + cor.w); if (b - a > 2.5) u.door = [r3((a + b) / 2), u.door[1]]; } }
   for (const g of P.groups) if (g.strip.turn) { const q = done.get(g), back = u => Object.assign(u, { x: u.y, y: u.x, w: u.d, d: u.w, turn: true }, u.bays && { bays: u.bays.map(z => ({ ...z, x: z.y, y: z.x, w: z.d, d: z.w })) }); q.units.forEach(u => { back(u); u.door = [u.door[1], u.door[0]]; u.facade = u.facade === "S" ? "W" : "E"; u.ends = u.ends ? "N" : ""; }); q.spare.forEach(back); }
   const floors = P.plates.map(p => { const gs = P.groups.filter(g => g.plates.includes(p.id)); return { type_id: p.id, from: p.from, to: p.to, ...(p.corridor ? { corridor: p.corridor } : {}), units: gs.flatMap(g => structuredClone(done.get(g).units)), spare: gs.flatMap(g => done.get(g).spare) }; });
   const totals = { studio: 0, br1: 0, br2: 0, br3: 0, all: 0 }, open = v.footprint.open || []; let net = 0, gross = 0, corners = 0, blind = 0, big = 0, facing = 0;
@@ -232,6 +236,7 @@ function shaped(g, x, w, wl, wr, pz) {
 // Outline of a unit: its rectangle and the rooms behind the core. inset = follow the inside face of the walls.
 function unitRing(u, inset, X0 = -1e9, X1 = 1e9) {
   if (u.turn) { const E = u.facade === "E", f = r => ({ ...r, x: r.y, w: r.d, d: r.w, y: E ? r.x : -r.x - r.w }), t = { ...u, ...f(u), turn: false, bays: (u.bays || []).map(f) }, R = unitRing(t, inset, -1e9, Math.max(...t.bays.map(z => z.x + z.w), -1e9)).map(([a, b]) => E ? [b, a] : [-b, a]); return E ? R.reverse() : R; } // a wing unit, seen as if its corridor were below it
+  if (u.facade === "S" && u.bays?.length && !u.pieces) { const f = r => ({ ...r, y: -r.y - r.d }); return unitRing({ ...u, ...f(u), facade: "N", bays: u.bays.map(f) }, inset, X0, X1).map(([a, b]) => [a, -b]).reverse(); } // a unit around the stair of a split core
   if (u.pieces) return inset ? u.inner : Outline.ring(u.pieces); const x0 = u.x + (inset ? u.wl : 0), x1 = u.x + u.w - (inset ? u.wr : 0), y0 = u.y + (inset ? COR : 0), y1 = u.y + u.d - (inset ? EXT : 0), bays = u.bays || [], c = inset ? CORE : 0;
   const L = bays.filter(z => z.x < u.x).sort((a, b) => b.x - a.x), R = bays.filter(z => z.x > u.x).sort((a, b) => a.x - b.x), p = [[x0, y0], [x1, y0]];
   const side = (Z, dir) => { const out = []; Z.forEach((z, n) => { const near = dir > 0 ? (n ? z.x : x1) : (n ? z.x + z.w : x0), far = dir > 0 ? z.x + z.w : z.x, last = n === Z.length - 1, wall = !inset || !last ? 0 : Math.abs(far - (dir > 0 ? X1 : X0)) < 0.02 ? EXT : HALF, step = !last && Z[n + 1].y > z.y ? c : !last && Z[n + 1].y < z.y ? -c : 0; out.push([near + (n ? (Z[n - 1].y < z.y ? -c * dir : Z[n - 1].y > z.y ? c * dir : 0) : 0), z.y + c], [far - wall * dir + (last ? 0 : step ? (step > 0 ? -c * dir : c * dir) : 0), z.y + c]); }); return out; };
