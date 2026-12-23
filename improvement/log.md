@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-23T19:36Z
+Last round: 2026-12-23T20:11Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -46,3 +46,5 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L38 | Geometry is tested with many invented lots, not with three chosen ones. The faults were on lots nobody had drawn. | Quality control of several buildings, 2026-12-23 | code | 1 | testing |
 | L39 | A result is measured over a range before it is announced. The first figure for floor area lost was true at one building depth only; now two lots and three more depths are in the test. | Core comparison, 2026-12-23 | code | 1 | testing |
 | L40 | Compare each zoning sheet with one the office already made. Three gaps showed in one comparison that no test had found: the eligible site rule, the area of an existing building and the limit of an overlay. | Comparison with an office sheet, 2026-12-23 | code | 1 | testing |
+| L41 | The last line of a test run must say FAILED. It said how many passed, so one failure went unseen until the count was compared. | Zoning PDF test, 2026-12-23 | code | 1 | testing |
+| L42 | One rear yard for every height hides floor area. A rear yard of 20 ft up to 75 ft high and 30 ft above needs a step in the back wall, which Concept cannot draw yet. | Comparison with an office massing, 2026-12-23 | code | 1 | proposed |

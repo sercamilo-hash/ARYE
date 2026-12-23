@@ -4,7 +4,7 @@ const html=execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,sys.a
 const code=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n;\n')+'\n;globalThis.X={PROCESS,Engine,ArYe,U}';
 const ctx={structuredClone,console};vm.createContext(ctx);vm.runInContext(code,ctx);const{PROCESS,Engine,ArYe}=ctx.X,{CityMap,Shape,Flow,Paths,Editor,Fit,Story,Walls,Types,Rooms}=ctx;
 // node test.js 1/3 runs a third of the tests, so three can run at the same time.
-const[part,parts]=(process.argv[2]||'1/1').split('/').map(Number);let n=0,at=0;const test=(name,f)=>{if(at++%parts!==part-1)return;try{f();n++;console.log('ok   '+name)}catch(e){process.exitCode=1;console.log('FAIL '+name+'\n     '+e.message)}};
+const[part,parts]=(process.argv[2]||'1/1').split('/').map(Number);let n=0,at=0,bad=0;const test=(name,f)=>{if(at++%parts!==part-1)return;try{f();n++;console.log('ok   '+name)}catch(e){bad++;process.exitCode=1;console.log('FAIL '+name+'\n     '+e.message)}};
 const J=JSON.stringify,D=()=>Engine.defaults(),S=id=>PROCESS.stages.find(t=>t.id===id);
 const area=r=>Math.abs(r.reduce((a,p,k)=>{const q=r[(k+1)%r.length];return a+p[0]*q[1]-q[0]*p[1]},0)/2);
 test('every stage is built and calculates',()=>{const o=Engine.run(D()).outs;for(const t of PROCESS.stages)assert(ArYe.mods[t.id]&&!o[t.id].error,t.id+': '+(o[t.id].error||'no module'))});
@@ -240,4 +240,4 @@ test('the zoning set in PDF: areas within 100 ft, only the pages that apply, the
  assert(t.includes('SAMPLE: FULL BLOCK'));const deal=R.outs.zoning.deal;assert(t.includes(Number(Math.round(Math.max(0,deal.max-deal.existing))).toLocaleString('en-US')+' SF'),'what is left is the number of the page');assert(t.includes(Math.round(deal.existing).toLocaleString('en-US')+' SF'));for(const l of data.all){const b=l.by.reduce((a,x)=>a+x,0);assert(b>=0&&b<=l.area+.5&&l.near>=0&&l.near<=1)}
  const w=structuredClone(s);w.inputs.zoning.near_area=1000;w.inputs.zoning.notes='First note; Second note';const RW=Engine.run(w.inputs);if(R.outs.zoning.close>.001){assert(Math.abs(RW.outs.zoning.close*RW.values.lot_area-1000)<.01,'the typed area is the one used');const g=look(Z.make(RW,w,{name:'S',date:'1',records:null}).pdf);assert(g.includes('First note')&&g.includes('Second note'))}else assert.equal(RW.outs.zoning.close,R.outs.zoning.close);
  const x=+f.pdf.match(/startxref\n(\d+)/)[1];assert(f.pdf.slice(x).startsWith('xref'))});
-console.log(n+' passed');
+console.log(bad?`FAILED ${bad} of ${n+bad}`:n+' passed');
