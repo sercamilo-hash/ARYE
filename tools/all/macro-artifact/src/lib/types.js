@@ -10,15 +10,15 @@ const Types = (() => {
     const exact = new Map(); for (const f of floors) for (const u of f.units) { const s = seen(u); if (!s.z.length) continue; const a = name(s.z), b = name(flip(s.z)), key = u.type + ":" + (b < a ? b : a), g = exact.get(key) || { key, type: u.type, z: b < a ? flip(s.z) : s.z, all: [], n: 0 }; g.all.push({ f, u, s }); g.n += f.to - f.from + 1; exact.set(key, g); }
     const out = []; for (const g of [...exact.values()].sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : 1))) { const t = out.find(t => t.type === g.type && Math.min(away(t.z, g.z), away(t.z, flip(g.z))) <= within + 1e-6); if (t) { t.all.push(...g.all); t.n += g.n; } else out.push(g); }
     out.sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || b.n - a.n || (a.key < b.key ? -1 : 1));
-    const seq = {}; for (const t of out) { const k = seq[t.type] = (seq[t.type] ?? -1) + 1; t.name = `${U.types[t.type]}-${k < 26 ? String.fromCharCode(65 + k) : k + 1}`; const even = away(t.z, flip(t.z)) < 0.3; for (const q of t.all) q.mirror = even ? q.s.wet : away(q.s.z, t.z) > away(flip(q.s.z), t.z); }
+    const seq = {}; for (const t of out) { const k = seq[t.type] = (seq[t.type] ?? -1) + 1; t.name = `${U.types[t.type]}-${k < 26 ? String.fromCharCode(65 + k) : k + 1}${t.all[0].u.office && Rooms.of(t.all[0].u).rooms.some(q => q.name === "Home office") ? " + office" : ""}`; const even = away(t.z, flip(t.z)) < 0.3; for (const q of t.all) q.mirror = even ? q.s.wet : away(q.s.z, t.z) > away(flip(q.s.z), t.z); }
     return out;
   }
   // From the layout of a type to the layout of one of its units, and back.
   const own = (q, id) => turnId(id, q.mirror !== q.s.back);
   // ---- inside a unit: a goes along the windows from the side where its layout starts, b goes in from them ----
   // Everything placed here uses these two, never the building, so mirrored units get mirrored doors and furniture.
-  const COUNTER = 2.1, CLEAR = 3, DOOR = { bed: 2.67, bath: 2.33 }, HOST = { live: ["hall", "live", "cook"], cook: ["hall", "live", "cook"], hall: ["hall", "live", "cook"], bed: ["hall", "live", "cook"], bath: ["hall", "live", "cook", "bed"], closet: ["bed", "hall", "live", "cook", "bath"], wash: ["hall", "live", "cook"] };
-  const kindOf = q => q.name === "W/D" ? "wash" : q.kind, wallKitchen = q => q.kind === "cook" && Math.min(q.w, q.d) < 3 && q.d > q.w * 2, hit = (p, q) => Math.min(p.a + p.w, q.a + q.w) - Math.max(p.a, q.a) > 0.05 && Math.min(p.b + p.d, q.b + q.d) - Math.max(p.b, q.b) > 0.05;
+  const COUNTER = 2.1, CLEAR = 3, DOOR = { bed: 2.67, office: 2.67, bath: 2.33 }, HOST = { live: ["hall", "live", "cook"], cook: ["hall", "live", "cook"], hall: ["hall", "live", "cook"], bed: ["hall", "live", "cook"], office: ["hall", "live", "cook"], bath: ["hall", "live", "cook", "bed"], closet: ["bed", "hall", "live", "cook", "bath"], wash: ["hall", "live", "cook"] };
+  const kindOf = q => q.name === "W/D" ? "wash" : q.name === "Home office" ? "office" : q.kind, wallKitchen = q => q.kind === "cook" && Math.min(q.w, q.d) < 3 && q.d > q.w * 2, hit = (p, q) => Math.min(p.a + p.w, q.a + q.w) - Math.max(p.a, q.a) > 0.05 && Math.min(p.b + p.d, q.b + q.d) - Math.max(p.b, q.b) > 0.05;
   function frame(u, back) {
     const L = Rooms.local(u), S = L.far ? -1 : 1;
     return { L, into: q => { const w = L.turn ? q.d : q.w, d = L.turn ? q.w : q.d, a = (L.turn ? q.y : q.x) - L.a0, p = L.turn ? q.x : q.y; return { ...q, a: back ? L.W - a - w : a, b: (L.far ? L.out - p - d : p - L.out) - 1, w, d }; },
@@ -30,12 +30,12 @@ const Types = (() => {
   }
   // Which room each one is entered from, from the entry inwards. lost = nobody gets there without crossing a bedroom or a counter.
   function reach(R) {
-    const n = R.length, T = R.map((p, i) => R.map((q, j) => i < j ? touch(p, q) : null)), start = R.findIndex(q => q.name === "Entry"), links = [], got = new Set(start < 0 ? [] : [start]), pass = i => R[i].kind !== "cook" || !wallKitchen(R[i]) && R[i].w >= CLEAR && R[i].d - COUNTER >= CLEAR;
+    const n = R.length, T = R.map((p, i) => R.map((q, j) => i < j ? touch(p, q) : null)), start = R.findIndex(q => q.name === "Entry"), links = [], got = new Set(start < 0 ? [] : [start]), pass = i => kindOf(R[i]) !== "office" && (R[i].kind !== "cook" || !wallKitchen(R[i]) && R[i].w >= CLEAR && R[i].d - COUNTER >= CLEAR);
     const at = (i, j) => { let t = T[Math.min(i, j)][Math.max(i, j)]; if (t) for (const k of [i, j]) if (R[k].kind === "cook" && !wallKitchen(R[k]) && t.v) t = { ...t, e: Math.min(t.e, R[k].b + R[k].d - COUNTER) }; return t; };
     const grow = kinds => { for (;;) { for (let go = true; go;) { go = false; for (const i of [...got]) if (pass(i)) for (let j = 0; j < n; j++) { const t = !got.has(j) && at(i, j); if (t && t.gap < 0.15 && t.e - t.s > 2 && ["live", "cook", "hall"].includes(R[i].kind) && ["live", "cook", "hall"].includes(R[j].kind)) { got.add(j); go = true; } } }
       let best = null; for (let j = 0; j < n; j++) { const k = kindOf(R[j]); if (got.has(j) || !kinds.includes(k)) continue; const small = k === "closet" || k === "wash", need = DOOR[k] ? DOOR[k] + 0.1 : small ? 2 : 2.5; for (const i of got) { if (!pass(i)) continue; const t = at(i, j), rank = HOST[k].indexOf(R[i].kind); if (!t || rank < 0 || t.e - t.s < need) continue; const cost = small ? rank * 0.01 - (t.e - t.s) : rank * 10 + j * 0.01; if (!best || cost < best.cost) best = { cost, i, j, t, k }; } }
       if (!best) return; got.add(best.j); links.push(best); } };
-    if (start >= 0) { grow(["hall", "live", "cook"]); grow(["bed"]); grow(["bath"]); grow(["closet", "wash"]); }
+    if (start >= 0) { grow(["hall", "live", "cook"]); grow(["bed"]); grow(["office"]); grow(["bath"]); grow(["closet", "wash"]); }
     return { T, links, lost: R.filter((q, k) => !got.has(k) && q.name && !wallKitchen(q)).map(q => q.name) };
   }
   const lost = (u, l) => { const F = frame(u, l.id.endsWith("'")); return reach(l.rooms.map(F.into)).lost; };
@@ -45,6 +45,7 @@ const Types = (() => {
     if (q.kind === "bath") for (const end of [1, 0]) for (const side of [0, 1]) o.push(D > W ? [put(0.1, end ? D - 2.6 : 0.1, W - 0.2, 2.5), put(side ? W - 2.4 : 0.1, end ? D - 5.2 : 3.5, 2.3, 1.7), put(side ? W - 1.9 : 0.1, end ? D - 8.4 : D - 3.2, 1.8, 2.4)] : [put(end ? W - 2.6 : 0.1, 0.1, 2.5, D - 0.2), put(end ? W - 5.2 : 3.5, side ? 0.1 : D - 2.4, 1.7, 2.3), put(end ? W - 8.4 : D > 9 ? D - 3.2 : 6.2, side ? 0.1 : D - 1.9, 2.4, 1.8)]);
     if (q.kind === "bed" && W > 8 && D > 8) for (const b of [1.2, Math.max(0.2, (D - 5) / 2), D - 5.2, 0.2]) for (const side of [0, 1]) o.push([put(side ? W - 6.9 : 0.2, b, 6.7, 5), put(side ? W - 1.6 : 0.2, b + 0.4, 1.4, 4.2)]);
     if (/^Living/.test(q.name) && W > 7 && D > 8) for (const b of [(D - 6.4) / 2, 0.8, D - 6.8]) for (const side of [0, 1]) o.push([put(side ? W - 3.2 : 0.3, b, 2.9, 6.4)]);
+    if (q.name === "Home office") for (const s of [[0.2, 0.2, 4.5, 2], [0.2, 0.2, 2, 4.5], [W - 4.7, 0.2, 4.5, 2], [W - 2.2, 0.2, 2, 4.5], [0.2, D - 2.2, 4.5, 2], [W - 4.7, D - 2.2, 4.5, 2]]) o.push([put(...s)]);
     return o.map(s => s.filter(Boolean));
   }
   const kept = new WeakMap();

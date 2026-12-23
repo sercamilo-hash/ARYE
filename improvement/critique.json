@@ -66,8 +66,8 @@
   "where": "Rules",
   "what": "The minimum of ZR 27-16 is applied to every unit; the text asks for an average of the affordable units.",
   "change": "Mark affordable units and check the average by type.",
-  "state": "proposed",
-  "why": "It changes how the office reads a rule: a person decides"
+  "state": "done",
+  "why": "The minimums are shown as marks; a person sets the ranges"
  },
  {
   "id": "C08",
@@ -798,5 +798,105 @@
   "change": "They stop at a common line or at 40 ft, or the page says the problem.",
   "state": "done",
   "why": ""
+ },
+ {
+  "id": "C81",
+  "round": 13,
+  "critic": "page",
+  "where": "All buildings",
+  "what": "More units looked better while the design was failing.",
+  "change": "Fails column, first failed check in red, and the mix in unit colours.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C82",
+  "round": 13,
+  "critic": "page",
+  "where": "All buildings",
+  "what": "Width and gap were not the ones of the drawn building.",
+  "change": "A gap stops at the lot line, so the width is the drawn width.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C83",
+  "round": 13,
+  "critic": "page",
+  "where": "All buildings",
+  "what": "A change to one building changed others in silence, and only one step could be undone.",
+  "change": "Rows say what they were before, and 20 changes can be undone.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C84",
+  "round": 13,
+  "critic": "page",
+  "where": "All buildings",
+  "what": "Floor area not used, without a reason.",
+  "change": "It says when every building is at the height limit. The share slider shows only when it has an effect.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C85",
+  "round": 13,
+  "critic": "page",
+  "where": "All buildings, phone",
+  "what": "The result left the screen while a control was moving.",
+  "change": "Floor area, units and fails stay in the drawing.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C86",
+  "round": 13,
+  "critic": "page",
+  "where": "Play all stages",
+  "what": "The area of the zoning lot was written on the ground of one building.",
+  "change": "Both areas are named.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C87",
+  "round": 13,
+  "critic": "office",
+  "where": "All buildings",
+  "what": "Buildings could change one at a time or all, not some of them.",
+  "change": "Mark the ones that change together. Asked by the office.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C88",
+  "round": 13,
+  "critic": "office",
+  "where": "All buildings",
+  "what": "It was a page of its own, so the stage was lost.",
+  "change": "A window over the stage. Done or Escape goes back to it. Asked by the office.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C89",
+  "round": 13,
+  "critic": "office",
+  "where": "Play all stages",
+  "what": "It showed only the building that was open.",
+  "change": "Choose one building or all together. Asked by the office.",
+  "state": "proposed",
+  "why": "Next change."
+ },
+ {
+  "id": "C90",
+  "round": 13,
+  "critic": "office",
+  "where": "Concept",
+  "what": "Cores in L and U plans can leave floor space that no unit uses.",
+  "change": "Choose the type of core and see the arrangements that waste least. Asked by the office.",
+  "state": "proposed",
+  "why": "Next change."
  }
 ]
