@@ -127,3 +127,8 @@ The starting project is invented and says so. No real address, BBL, client or pr
 
 ## What goes in the Revit model
 - `src/lib/modelset.js` filters every operation by `inputs.pyrevit.build` (`full`, `study`, `masses`, `custom`) and `off` (elements, and `set.<stage>` for sheets). Levels and parameters always go. What Revit has and is no longer wanted goes out as a removal in the next file.
+
+## Originals and versions
+- `S.project` = `{id, name, fixed}` for an original and `{id, name, of, base, ver}` for a version: `of` is the id of its original. Every study that comes with the page is an original; a project of the person becomes one with "Keep as original".
+- An original is never written. `change()`, `keep()` and the sheets compare the project before and after (`fork`); when an original changed, the change goes to a new version. Opening another building is not a change.
+- In `projects/index.json`, `rev` is the hash of the file, `origin` says where it comes from and `kept` its figures. `check_projects.js` fails when any of them moves. A better study is a new entry, never a new file for an old one.

@@ -1048,5 +1048,25 @@
   "change": "Split a long plan in two sheets with a match line.",
   "state": "proposed",
   "why": "Needs a decision on sheet size with the office template"
+ },
+ {
+  "id": "C106",
+  "round": 18,
+  "critic": "page",
+  "where": "Projects",
+  "what": "Opening a study and changing it hid the first one, and nothing said which was the office version.",
+  "change": "A list of versions with the original first, always kept.",
+  "state": "done",
+  "why": "Tested on the phone with a study and with a project of the person"
+ },
+ {
+  "id": "C107",
+  "round": 18,
+  "critic": "page",
+  "where": "Projects",
+  "what": "Versions stay in the browser of the person who made them.",
+  "change": "Keep the versions in a place the whole office shares.",
+  "state": "proposed",
+  "why": "Needs a decision on who can write"
  }
 ]
