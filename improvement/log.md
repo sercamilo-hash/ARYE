@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-22T23:41Z
+Last round: 2026-12-23T14:42Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -40,3 +40,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L32 | Test the file for Revit with every saved project, not only the sample. A building in E used one core name twice and Revit would have refused all of it. | Saved projects sent to the imitation of Revit, 2026-12-22 | code | 1 | testing |
 | L33 | A control sits beside the drawing it changes, shows the value before and after, and no message covers it. | User request and critique, 2026-12-22 | code | 1 | testing |
 | L34 | Whatever goes inside a unit is placed in the coordinates of the unit, never of the building. Doors placed by the building opened onto the tub in mirrored units of one type. | Critique of the unit types, 2026-12-23 | code | 1 | testing |
+| L35 | Test the page a few screens at a time. Twenty at once made good pages fail and hid a real fault: marks on the phone so close that a finger touched the next one. | Tests of the unit types, 2026-12-23 | code | 1 | testing |
