@@ -10,7 +10,7 @@ const Deduct = (() => {
     for (const p of v.typical_floors) {
       const f = F.find(q => q.type_id === p.id) || { units: [] }, n = p.to - p.from + 1, r = { from: p.from, to: p.to, n, gross: p.gross, units: f.units.length, shafts: 0, amenity: 0, bikes: 0, mech: 0 }, lanes = [f.corridor || corridor, ...(v.units.wings || []).map(q => q.corridor)].filter(Boolean);
       for (const u of f.units) for (const q of Rooms.of(u, v.unit_types?.units?.[f.type_id + "." + u.id]?.id).rooms) { if (q.kind === "bath") r.shafts += Math.max(q.along, q.deep) * WET; if (q.name === "W/D") r.mech += q.area; }
-      for (const q of rooms) if (q.from <= p.from && q.to >= p.to && KIND[q.id]) r[KIND[q.id]] += areaOf(q);
+      for (const q of rooms) if (q.from <= p.from && q.to >= p.to && (q.use ?? KIND[q.id])) r[q.use ?? KIND[q.id]] += q.net ?? areaOf(q);
       r.corridor = lanes.reduce((t, q) => t + q.w * q.d, 0) / 2; r.refuse = REFUSE * f.units.length; rows.push(r);
     }
     const sum = k => rows.reduce((t, r) => t + r[k] * r.n, 0), gross = sum("gross"), before = gross - ["shafts", "corridor", "mech", "refuse", "bikes"].reduce((t, k) => t + sum(k), 0), cap = before * AMENITY / (1 + AMENITY), am = sum("amenity"), kept = am > cap ? cap / am : 1;

@@ -978,5 +978,45 @@
   "change": "Keep the last column in view while the table scrolls.",
   "state": "proposed",
   "why": "Seen at 390 px"
+ },
+ {
+  "id": "C99",
+  "round": 16,
+  "critic": "office",
+  "where": "Unit mix",
+  "what": "The chart did not say how each type weighs in units, dwelling area and gross, or what is deducted.",
+  "change": "One row per type with its share, size range and areas, two aligned bars for what is built and what counts, and an editable deductions table. Asked by the office.",
+  "state": "done",
+  "why": "Done for one building and for all together, on a phone too."
+ },
+ {
+  "id": "C100",
+  "round": 16,
+  "critic": "office",
+  "where": "Blocking",
+  "what": "An office plan could not be reproduced: units were only placed by the search.",
+  "change": "Edit each floor: type, width, split, join, move, rooms, floors, copy to other buildings, and walls dragged on the plan. Asked by the office.",
+  "state": "done",
+  "why": "Done and compared with an office layout: every unit within 3 sf."
+ },
+ {
+  "id": "C101",
+  "round": 16,
+  "critic": "architect",
+  "where": "Blocking, edited floors",
+  "what": "Floors with wings or on an irregular lot cannot be edited by hand.",
+  "change": "Let each wing have its own two rows.",
+  "state": "proposed",
+  "why": "The page says so instead of offering the button"
+ },
+ {
+  "id": "C102",
+  "round": 16,
+  "critic": "page",
+  "where": "Blocking, phone",
+  "what": "The handles are easy to reach, but the units have no areas on the small plan.",
+  "change": "Show the net area of the chosen unit under the plan.",
+  "state": "done",
+  "why": "Shown with the buttons of the chosen unit"
  }
 ]

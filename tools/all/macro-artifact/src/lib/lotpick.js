@@ -22,7 +22,7 @@ const LotPick = (() => {
   // The new site for another group of lots, read from the city.
   async function group(i, set, build = async ids => CityMap.build((await Promise.all(ids.map(id => CityMap.find(id)))).map((r, k) => { if (!r.lots[0]) throw Error("Lot " + no(ids[k]) + " did not load."); return r.lots[0]; }))) {
     const s = ArYe.siteFile.clean(await build([...set.keys()])), bad = ArYe.siteFile.problem(s); if (bad) throw Error(bad);
-    return { source: "map", site: s, pick: s.subject, roles: roles(i, set), plan: i.plan?.n > 1 ? { n: i.plan.n, touch: i.plan.touch !== false, ...(i.plan.at ? { at: i.plan.at } : {}) } : {}, now: 0, masses: {} };
+    return { source: "map", site: s, pick: s.subject, roles: roles(i, set), plan: i.plan?.n > 1 ? { n: i.plan.n, touch: i.plan.touch !== false, ...(i.plan.seismic ? { seismic: i.plan.seismic } : {}), ...(i.plan.at ? { at: i.plan.at } : {}) } : {}, now: 0, masses: {} };
   }
   let as = "new", draft = null, base = "", zoom = 1, busy = false; // what is being chosen; kept only when it is grouped
   function render(el, { i, set: put, say }) {

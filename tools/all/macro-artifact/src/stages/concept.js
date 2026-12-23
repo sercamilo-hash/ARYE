@@ -1,7 +1,7 @@
 // Concept: footprint, corridor and cores of one building: a bar on the street, with the wings, dormers and moved cores of lib/shape.js, in the largest rectangle of the lot. Street on the south edge, double-loaded corridor.
 const R3 = x => Math.round(x * 1000) / 1000, R2 = x => Math.round(x * 100) / 100;
 const rect = (x, y, w, d) => [[x, y], [x + w, y], [x + w, y + d], [x, y + d]].map(p => p.map(R3));
-const EXT = 1, MIN_W = 45, TRASH = 6.5, SHALLOW = 16, SCHEMES = Cores.SCHEMES;
+const EXT = 1, MIN_W = 45, SHALLOW = 16, SCHEMES = Cores.SCHEMES;
 // The plan when its walls go past the straight rectangle b. Pieces from Outline, the reach of the corridor, and where the
 // rear wall is not in its place, so no core goes there.
 function follows(v, s, own, b) {
@@ -25,9 +25,14 @@ function follows(v, s, own, b) {
   const soft = P.filter(p => !inC(p) || Math.min(p.b0, p.b1) < b.yb - 0.02).map(p => [p.x0, p.x1]);
   return { P, c0, c1, soft, LEAST, owner: x => own2[x > mid ? 1 : -1] };
 }
+// Seismic gap at the lot lines without a street, 1 in for every 50 ft of height. The height comes from a first pass. On a zoning lot
+// with several buildings the ground of each one already leaves it (lib/zoninglot.js).
 function scheme(name, v, i) {
+  const o = scheme0(name, v, i, 0); return i.seismic !== "yes" || v.zoning_lot?.seismic ? o : scheme0(name, v, i, ZoningLot.seismic(o.facts.height));
+}
+function scheme0(name, v, i, seis) {
   let key = name === "corner" ? "central" : name; // the corner core needs an inside corner; without one it is drawn as a central core
-  const s = v.setbacks, { x0: X0, x1: X1, y0: Y0, y1: Y1 } = ArYe.site.core(v.boundary), LW = X1 - X0; // the rectangle this building can use
+  const s = v.setbacks, B0 = ArYe.site.core(v.boundary), closed = e => !ArYe.site.fronts(v.boundary).some(q => q.side === e), Y0 = B0.y0, Y1 = B0.y1, X0 = B0.x0 + (closed("W") ? seis : 0), X1 = B0.x1 - (closed("E") ? seis : 0), LW = X1 - X0; // the rectangle this building can use
   // Width
   const zs = s.side || 0, two = i.side_at === "both", side = Math.max(zs, Math.min(i.side, two ? (LW - MIN_W) / 2 : LW - MIN_W - zs)), other = two ? side : zs;
   let W = Math.max(LW - side - other, Math.min(LW, 20)), x0 = Math.min(X0 + (i.side_at === "east" ? other : side), X1 - W);
@@ -43,18 +48,20 @@ function scheme(name, v, i) {
   if (F) { x0 = F.P[0].x0; W = F.P.at(-1).x1 - x0; cx0 = F.c0; cW = F.c1 - F.c0; }
   // Cores, all on the rear side so the street front stays free
   // Real sizes (lib/cores.js). Each piece moves by itself. Only a building too narrow for them gets smaller ones, and a check says so.
-  const Z = Cores.SIZE, n1 = Math.max(1, Math.ceil(i.lifts / 2)); let fullW = { central: 2 * Z.stair.w + Z.bank(i.lifts).w, ends: 2 * (Z.stair.w + Z.bank(n1).w), offset: 2 * Z.stair.w + Z.bank(i.lifts).w, scissor: Z.scissor.w + Z.bank(i.lifts).w, split: Math.max(Z.scissor.w, Z.bank(i.lifts).w) }[key];
+  const own2 = (a, b) => a > 0 ? a : b, Z0 = Cores.SIZE, Z = { ...Z0, scissor: { w: own2(i.stair_w, Z0.scissor.w), d: own2(i.stair_d, Z0.scissor.d) }, bank: n => { const b = Z0.bank(n); return { w: own2(i.lift_w, b.w), d: own2(i.lift_d, b.d) }; } }, n1 = Math.max(1, Math.ceil(i.lifts / 2)); let fullW = { central: 2 * Z.stair.w + Z.bank(i.lifts).w, ends: 2 * (Z.stair.w + Z.bank(n1).w), offset: 2 * Z.stair.w + Z.bank(i.lifts).w, scissor: Z.scissor.w + Z.bank(i.lifts).w, split: Math.max(Z.scissor.w, Z.bank(i.lifts).w) }[key];
   // On a corner the floors above the base also step back from the second street. Cores stay inside those floors, so they go straight up.
   // A wing on that side, a plan that follows the lot or a building too narrow for it keeps its wall, and a check says so.
   const cutAt = e => { const q = (s.sides || []).find(q => q.side === e && q.street && q.upper > 0); return !q || F || !((s.base_height || Infinity) < v.max_height) ? 0 : R3(Math.max(0, q.upper - (i.setback_from === "line" ? (e === "E" ? q.at - x0 - W : x0 - q.at) : 0))); };
   let cutW = cutAt("W"), cutE = cutAt("E"); if (own.wings.some(q => q.x < cutW)) cutW = 0; if (own.wings.some(q => q.x + q.w > W - cutE)) cutE = 0; if (W - cutW - cutE < Math.max(30, fullW)) cutW = cutE = 0; const Wi = W - cutW - cutE;
-  // Split core: the stair sits on the street side, so every floor needs room for it behind the setback, and a straight bar.
+  // Split core: one half sits on the street side, so every floor needs room for it behind the setback, and a straight bar.
+  // flip = the elevators are the half on the street and the stair the one at the rear.
+  const flip = i.lifts_at === "street", half = flip ? Z.bank(1).d : Z.scissor.d;
   const upS = Math.max(0, (s.upper || 0) - (i.setback_from === "line" ? i.street : 0)); let halves = key === "split";
-  if (halves && (F || own.wings.length || fd - upS < Math.max(SHALLOW, Z.scissor.d + 1) || Wi < Z.scissor.w + 24)) { halves = false; key = "scissor"; fullW = Z.scissor.w + Z.bank(i.lifts).w; }
+  if (halves && (F || own.wings.length || fd - upS < Math.max(SHALLOW, half + 1) || Wi < Z.scissor.w + 24)) { halves = false; key = "scissor"; fullW = Z.scissor.w + Z.bank(i.lifts).w; }
   const k = Math.min(1, Wi / fullW), st = Z.stair.w * k, li = (key === "ends" ? Z.bank(n1).w : Z.bank(i.lifts).w) * k, sc = Z.scissor.w * k, core = fullW * k;
   const nRooms = key === "offset" || key === "scissor" ? 1 : 2, sv = halves ? 0 : Math.max(0, Math.min(i.service * k, (Wi - core) / nRooms));
   const e = Math.max(0, Math.min(i.end_bay, key === "central" ? (Wi - core - 2 * sv) / 2 : (Wi - core - sv) / 2)), a0 = cutW, a1 = W - cutE, mid0 = a0 + (Wi - sc - li - sv) / 2;
-  const block = { central: { W: [0, st, 0], C: [sv, li, sv], E: [0, st, 0] }, ends: { W: [0, st, 0], LW: [0, li, sv], LE: [sv, li, 0], E: [0, st, 0] }, offset: { W: [0, st, 0], C: [0, li, sv], E: [0, st, 0] }, scissor: { S: [0, sc, 0], C: [0, li, sv] }, split: { C: [0, li, 0] } }[key];
+  const block = { central: { W: [0, st, 0], C: [sv, li, sv], E: [0, st, 0] }, ends: { W: [0, st, 0], LW: [0, li, sv], LE: [sv, li, 0], E: [0, st, 0] }, offset: { W: [0, st, 0], C: [0, li, sv], E: [0, st, 0] }, scissor: { S: [0, sc, 0], C: [0, li, sv] }, split: flip ? { S: [0, sc, 0] } : { C: [0, li, 0] } }[key];
   // A lot that is not a rectangle can go on behind the bar: each wing reaches as far as the lot does at its place.
   const odd = ArYe.site.area(v.boundary.ring) < (Math.max(...v.boundary.ring.map(p => p[0])) - Math.min(...v.boundary.ring.map(p => p[0]))) * (Math.max(...v.boundary.ring.map(p => p[1])) - Math.min(...v.boundary.ring.map(p => p[1]))) * 0.9995, yb0 = y0 + depth, land = odd ? Outline.land(v.boundary, yb0, s, v.max_height > 75) : [{ x0: X0, x1: X1, l0: Y1, l1: Y1, yard: Y1 - yb0 - room + depth, stop: null, open: 0, mid: 0, street: "" }];
   const go = (q, k) => Outline.least(land, x0 + q.x, q.w, k) - yb0,  reach = Math.max(room - depth, ...land.filter(p => p.x1 - p.x0 >= 24).map(p => Math.max(p.l0, p.l1) - p.yard - yb0)); let wings = reach < 12 ? [] : Shape.row(own.wings, W, 12, 24).filter(q => go(q, "hi") >= 12).filter(q => !F || (x0 + q.x > X0 - 0.01 && x0 + q.x + q.w < X1 + 0.01)), crowded = false; const walls = F ? F.soft.map(([a, b]) => ({ x: a - x0, w: b - a })) : [];
@@ -106,14 +113,15 @@ function scheme(name, v, i) {
     ends: [["W", a0, st, 1, 0], ["LW", a0 + st, li, 0, n1], ["LE", a1 - st - li, li, 0, n1], ["E", a1 - st, st, 1, 0]],
     offset: [["W", a0 + e, st, 1, 0], ["C", a0 + e + st, li, 0, i.lifts], ["E", a1 - e - st, st, 1, 0]],
     scissor: [["S", mid0, sc, 2, 0], ["C", mid0 + sc, li, 0, i.lifts]],
-    split: [["C", a0 + (Wi - li) / 2, li, 0, i.lifts]]
+    split: [flip ? ["S", a0 + (Wi - sc) / 2, sc, 2, 0] : ["C", a0 + (Wi - li) / 2, li, 0, i.lifts]]
   }[key]).map(([id, a, w, stairs, lifts]) => {
     const c = { id: "core-" + id, x: R3(x0 + a), y: R3(ny), w: R3(w), d: R3(Math.min(sd, (stairs === 2 ? Z.scissor : stairs ? Z.stair : Z.bank(1)).d)), stairs, lifts }, bay = { x: c.x, y: c.y, w: c.w, d: c.d };
     if (stairs) c.stair = bay; if (lifts) c.lift = bay; return c;
   });
   // The other half of a split core: a scissor stair across the corridor, and the trash room at the end of the corridor.
   const CS = []; let trash = null;
-  if (halves) { const x = R3(x0 + Math.max(a0, Math.min(a1 - sc, own.cores.S ?? a0 + (Wi - sc) / 2))), b = { x, y: R3(cy - Z.scissor.d), w: R3(sc), d: Z.scissor.d }; CS.push({ id: "core-S", ...b, stairs: 2, lifts: 0, stair: b }); if (i.service > 0.5) { const w = Math.min(TRASH, i.service); trash = { id: "trash", name: "Trash room", x: R3(x0 + a1 - w), y: R3(cy), w: R3(w), d: R3(i.corridor) }; cW = a1 - w - (cx0 - x0); } }
+  if (halves) { const wide = flip ? li : sc, x = R3(x0 + Math.max(a0, Math.min(a1 - wide, own.cores[flip ? "C" : "S"] ?? a0 + (Wi - wide) / 2))), b = { x, y: R3(cy - half), w: R3(wide), d: R3(half) }; CS.push(flip ? { id: "core-C", ...b, stairs: 0, lifts: i.lifts, lift: b } : { id: "core-S", ...b, stairs: 2, lifts: 0, stair: b });
+    if (i.service > 0.5 && i.refuse > 0) { const w = i.refuse, west = i.refuse_at === "west"; trash = { id: "trash", name: "Trash room", x: R3(west ? x0 + a0 : x0 + a1 - w), y: R3(cy), w: R3(w), d: R3(i.corridor) }; if (west) cx0 = x0 + a0 + w; cW = x0 + a1 - (west ? 0 : w) - cx0; } }
   const CC = [...C, ...CS];
   // Trash and electrical rooms next to the elevators, on every floor.
   const mk = (id, name, x, w) => ({ id, name, x: R3(x), y: R3(ny), w: R3(w), d: R3(Math.min(sd, Z.bank(1).d)) }), LL = C.filter(c => c.lifts), L0 = LL[0], rooms = packed ? packed.rooms : sv < 0.5 ? [] : {
@@ -196,7 +204,7 @@ function scheme(name, v, i) {
     ["meters", "Meters and mechanical", i.meters]], zy = plates[0].box.y0, zd = cy - zy;
   let short = 0; const front0 = F ? floorOf(split ? 0 : upCut).S.reduce((a, q) => !a || q.w > a.w ? q : a, null) : null;
   if (i.ground !== "both" && zd >= 8 && (!F || front0)) { const [gx, gW] = front0 ? [front0.x, front0.w] : [x0, W], cutZ = (x, w) => { if (halves) { const c = CS[0], m = Math.max(x, c.x), e = Math.min(x + w, c.x + c.w), pc = (p, q, b) => ({ x0: R3(p), x1: R3(q), a0: R3(zy), a1: R3(zy), b0: R3(b), b1: R3(b) }); return e - m < 0.05 ? {} : { pieces: [pc(x, m, cy), pc(m, e, c.y), pc(e, x + w, cy)].filter(p => p.x1 - p.x0 > 0.05) }; } if (!front0?.pieces) return {}; const J = Outline.join(Outline.clip(front0.pieces, x, x + w)); return !J.length || (Outline.plain(J) && Math.abs(J[0].a0 - zy) < 0.01) ? {} : { pieces: J }; };
-    const lw = Math.min(i.lobby, gW), lm = C.filter(c => c.lifts).map(c => c.lift.x + c.lift.w / 2), mid = key === "ends" || lm.length > 1 ? gx + gW / 2 : lm[0], way = lx => !halves || lx <= CS[0].x - 6 || lx + lw >= CS[0].x + CS[0].w + 6, /* the lobby has to reach the corridor beside the stair */ lx0 = Math.min(gx + gW - lw, Math.max(gx, halves ? CS[0].x - 8 : mid - lw / 2)), put = (id, name, x, w) => w > 0.01 && zones.push({ id, name, x: R3(x), y: R3(zy), w: R3(w), d: R3(zd), ...cutZ(x, w), from: 1, to: 1 });
+    const lw = Math.min(i.lobby, gW), lm = CC.filter(c => c.lifts).map(c => c.lift.x + c.lift.w / 2), mid = key === "ends" || lm.length > 1 ? gx + gW / 2 : lm[0], way = lx => !halves || lx <= CS[0].x - 6 || lx + lw >= CS[0].x + CS[0].w + 6, /* the lobby has to reach the corridor beside the stair */ lx0 = Math.min(gx + gW - lw, Math.max(gx, halves ? CS[0].x - 8 : mid - lw / 2)), put = (id, name, x, w) => w > 0.01 && zones.push({ id, name, x: R3(x), y: R3(zy), w: R3(w), d: R3(zd), ...cutZ(x, w), from: 1, to: 1 });
     // Two rooms on each side; one that does not fit goes to the other side. When something is still missing the lobby slides up to 12 ft.
     const share = lx => { const left = [lx - gx, gx + gW - lx - lw], side2 = [[], []]; let miss = 0; asked.forEach((q, n) => { const own = n < 2 ? 0 : 1, to = left[own] >= q[2] - 1e-6 || left[1 - own] < q[2] ? own : 1 - own; side2[to].push(q); miss += Math.max(0, q[2] - left[to]); left[to] -= Math.min(q[2], left[to]); }); return { lx, side2, miss }; };
     let set = share(lx0); for (let m = 1; m <= 12 && set.miss > 0.01; m++) for (const x of [lx0 - m, lx0 + m].filter(way)) { const q = share(Math.max(gx, Math.min(gx + gW - lw, x))); if (q.miss < set.miss - 0.01) set = q; } const { lx, side2 } = set;
@@ -212,13 +220,13 @@ function scheme(name, v, i) {
   if (i.ground === "none") north.forEach(([x, w], n) => zones.push({ id: "rear-" + names[n], name: "Rear space " + (n + 1), x: R3(x), y: R3(ny), w: R3(w), d: R3(sd), from: 1, to: 1 }));
   for (const p of plates) { p.gross = Math.round(Shape.area(p.ring)); p.z1 = v.floor_heights.ground + (p.to - 1) * v.floor_heights.typical; p.dormers ||= []; }
   // Measures along the corridor
-  const mid = c => c.x + c.w / 2, S2 = CC.filter(c => c.stairs).map(c => c.stair), stairs = CC.filter(c => c.stairs).flatMap(c => c.stairs === 2 ? [c.x + 2.5, c.x + c.w - 2.5] : [mid(c)]), lifts = C.filter(c => c.lifts).map(c => mid(c.lift)), far = P => { let m = 0; for (let t = 0; t <= 200; t++) m = Math.max(m, Math.min(...P.map(p => Math.abs(cx0 + cW * t / 200 - p)))); return m };
+  const mid = c => c.x + c.w / 2, S2 = CC.filter(c => c.stairs).map(c => c.stair), stairs = CC.filter(c => c.stairs).flatMap(c => c.stairs === 2 ? [c.x + 2.5, c.x + c.w - 2.5] : [mid(c)]), lifts = CC.filter(c => c.lifts).map(c => mid(c.lift)), far = P => { let m = 0; for (let t = 0; t <= 200; t++) m = Math.max(m, Math.min(...P.map(p => Math.abs(cx0 + cW * t / 200 - p)))); return m };
   const dead = Math.max(0, Math.min(...S2.map(c => c.x)) - cx0, cx0 + cW - Math.max(...S2.map(c => c.x + c.w)));
   // Windows at the ends. A window a room needs by law wants 20 ft to the lot line (ZR 23-372) or a street; any gap lights the corridor.
   const onStreet = n => ArYe.site.fronts(v.boundary).some(q => q.side === (n === 3 ? "W" : "E")), gapW = Math.max(0, x0 - X0), gapE = Math.max(0, X1 - x0 - W), ends2 = least => [...(gapW > least || onStreet(3) ? ["W"] : []), ...(gapE > least || onStreet(1) ? ["E"] : [])], open = ends2(Shape.SEE - 0.01), lit = ends2(0.5), slim = [gapW, gapE].filter(g => g > 0.5).map(R3);
   const behind = [...backs, ...southOf(0, [], false)].filter(b => !b.turn).reduce((t, b) => t + b.zones.reduce((a, q) => a + (q.d >= 9 ? q.w * q.d : 0), 0), 0), useful = S => (S.some(q => q.facade === "N") ? behind : 0) + S.reduce((t, q) => t + ((q.turn ? q.d : q.w) > 6 ? q.w * q.d : 0), 0), atEnd = e => CC.some(c => e === "W" ? c.x - x0 < 1 : x0 + W - c.x - c.w < 1), fl = p => p.to - p.from + 1;
   const facts = {
-    unitShare: useful(all) / base * 100, whole: plates.reduce((t, p) => t + useful(p.strips) * fl(p), 0) / plates.reduce((t, p) => t + p.gross * fl(p), 0) * 100, lost: [...CC, ...rooms, ...(trash ? [trash] : [])].reduce((t, c) => t + c.w * c.d, 0), scale: k, tall: isTower(), lid, towerTop: split && n > split ? (n - split) * v.floor_heights.typical : 0, tops: plates.map(p => ({ from: p.from, to: p.to, gross: p.gross, z1: p.z1 })), short, gapW, gapE,
+    unitShare: useful(all) / base * 100, whole: plates.reduce((t, p) => t + useful(p.strips) * fl(p), 0) / plates.reduce((t, p) => t + p.gross * fl(p), 0) * 100, lost: [...CC, ...rooms, ...(trash ? [trash] : [])].reduce((t, c) => t + c.w * c.d, 0), scale: k, tall: isTower(), lid, towerTop: split && n > split ? (n - split) * v.floor_heights.typical : 0, tops: plates.map(p => ({ from: p.from, to: p.to, gross: p.gross, z1: p.z1 })), short, gapW: R3(gapW + X0 - B0.x0), gapE: R3(gapE + B0.x1 - X1),
     clear: n > split && upCut > 0 ? Math.max(0, Math.min(i.corridor, ny - (y0 + upCut + EXT))) : i.corridor, lift: far(lifts), dead,
     slim, apart: Math.max(...stairs) - Math.min(...stairs), third: Math.hypot(W, depth) / 3, corners: open.reduce((t, e) => t + (atEnd(e) ? 1 : 2), 0),
     floors: n, height: z, gross, wings: wings.map(q => ({ id: q.id, x: q.x, w: q.w, d: q.d, west: q.west, east: q.east, half: q.half, blind: q.blind, stair: q.stair })), dormers: dorms.map(q => ({ ...q, top: Math.min(n, split + lastOf(q)) })), dormerRule: Shape.dormers(plates, W, split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0), split, x0, y0, X0, X1, Y0, Y1, asked: own, reach, crowded, packed: !!packed, halves, land: land.map(p => ({ ...p, x0: R3(p.x0 - x0), x1: R3(p.x1 - x0), l0: R3(p.l0 - yb0), l1: R3(p.l1 - yb0), stop: p.stop === null ? null : R3(p.stop - yb0), mid: p.mid ? R3(p.mid - yb0) : 0 })), wall: split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0, side, room, W, depth, front, auto, past: own.past, follows: !!F, can: Outline.can(v.boundary, s, { X0, X1, Y0, Y1 }), soft: F ? F.soft : [], sd, fd, more, step: cut ? { cut, from: kr + 1, low: R3(Y1 - high), high: R3(Y1 - high + cut), to: s.rear_to, sd: R3(sd - cut) } : null, up: upCut, cutW, cutE, single, limit, counted, zfa: gross * counted / 100, other, rear: R3(Math.min(Y1 - y0 - depth, ...wings.flatMap(q => { const L = land.filter(p => !p.street && p.x1 > x0 + q.x + 0.05 && p.x0 < x0 + q.x + q.w - 0.05); return L.length ? [Outline.least(land.filter(p => !p.street || p.open >= 0), x0 + q.x, q.w, "line") - q.yc] : []; }))), odd
@@ -236,17 +244,25 @@ ArYe.stage("concept", {
   inputs: {
     shape: { label: "Shape drawn by hand: dormers, wings and cores", type: "hidden", value: "" },
     scheme: { label: "Scheme", type: "select", options: Object.entries(SCHEMES).map(([k, s]) => [k, s[0]]), value: "central", show: () => false },
-    depth: { label: "Building depth", unit: "ft", type: "number", min: 40, max: 90, step: 0.5, value: 58 },
+    depth: { label: "Building depth", unit: "ft", type: "number", min: 40, max: 90, step: 0.05, value: 58 },
     rear_step: { label: "Rear wall", type: "select", options: [["no", "Straight up"], ["yes", "Steps back above 75 ft"]], value: "no" },
-    front_more: { label: "Street units deeper than rear units by", unit: "ft", type: "number", min: -10, max: 20, step: 0.5, value: 0 },
-    corridor: { label: "Corridor width", unit: "ft", type: "number", min: 4, max: 8, step: 0.25, value: 5.5 },
+    front_more: { label: "Street units deeper than rear units by", unit: "ft", type: "number", min: -10, max: 20, step: 0.05, value: 0 },
+    corridor: { label: "Corridor width", unit: "ft", type: "number", min: 4, max: 8, step: 0.05, value: 5.5 },
     street: { label: "Street wall, behind the front line", unit: "ft", type: "number", min: 0, max: 20, step: 0.5, value: 0 },
     setback_from: { label: "Upper setback measured from", type: "select", options: [["wall", "Street wall"], ["line", "Front line of the lot"]], value: "wall" },
     side: { label: "Open space at the side", unit: "ft", type: "number", min: 0, max: 40, step: 0.5, value: 12 },
+    seismic: { label: "Seismic gap at the neighbors, 1 in for every 50 ft of height", type: "select", options: [["no", "Not reserved"], ["yes", "Reserved"]], value: "no" },
     side_at: { label: "Side left open", type: "select", options: [["east", "East"], ["west", "West"], ["both", "Both, same width"]], value: "east" },
     end_bay: { label: "Units beyond the end stairs", unit: "ft", type: "number", min: 0, max: 70, step: 0.5, value: 30, show: i => i.scheme === "central" || i.scheme === "offset" },
     dormers: { label: "Dormers when floor area is missing", type: "select", options: [["auto", "Add one over 40% of the street wall"], ["none", "No dormers"]], value: "auto" },
     lifts: { label: "Elevators", type: "number", min: 1, max: 3, step: 1, value: 2 },
+    lifts_at: { label: "Split core, elevators on", type: "select", options: [["rear", "The rear side"], ["street", "The street side"]], value: "rear", show: i => i.scheme === "split" },
+    lift_w: { label: "Elevator block, width. 0 = measured size", unit: "ft", type: "number", min: 0, max: 40, step: 0.05, value: 0 },
+    lift_d: { label: "Elevator block, depth. 0 = measured size", unit: "ft", type: "number", min: 0, max: 14, step: 0.05, value: 0 },
+    stair_w: { label: "Scissor stair, width. 0 = measured size", unit: "ft", type: "number", min: 0, max: 40, step: 0.05, value: 0, show: i => i.scheme === "split" || i.scheme === "scissor" },
+    stair_d: { label: "Scissor stair, depth. 0 = measured size", unit: "ft", type: "number", min: 0, max: 14, step: 0.05, value: 0, show: i => i.scheme === "split" || i.scheme === "scissor" },
+    refuse: { label: "Trash room at the end of the corridor, width", unit: "ft", type: "number", min: 0, max: 14, step: 0.05, value: 6.5, show: i => i.scheme === "split" },
+    refuse_at: { label: "That end of the corridor", type: "select", options: [["east", "East"], ["west", "West"]], value: "east", show: i => i.scheme === "split" },
     ground: { label: "Ground floor", type: "select", options: [["rear", "Units at the rear only"], ["none", "No units"], ["both", "Units on both sides"]], value: "rear" },
     service: { label: "Trash and electrical rooms beside the elevators, width of each", unit: "ft", type: "number", min: 0, max: 12, step: 0.5, value: 8 },
     lobby: { label: "Entrance and lobby, width", unit: "ft", type: "number", min: 8, max: 60, step: 1, value: 24, show: i => i.ground !== "both" },
@@ -289,6 +305,8 @@ ArYe.stage("concept", {
       if (t && f.floors > f.split && f.split && q.d > (t.line = Outline.least(P, Math.max(q.x, P[0].x0), Math.min(q.x + q.w, P.at(-1).x1) - Math.max(q.x, P[0].x0), "line")) - (v.setbacks.upper || 0) + 0.01) add("Setback above the base on " + t.street + ", wing " + q.id, ft(Math.max(0, t.line - q.d)), "At least " + ft(v.setbacks.upper || 0), false, "ZR 23-433, to verify"); }
     if (f.asked.wings.length > f.wings.length) add("Wings asked for", f.wings.length + " of " + f.asked.wings.length + " fit", "All of them", false, f.reach < 12 ? "No depth left behind the bar. Make it shallower" : "The cores or the other wings need that wall");
     if (v.setbacks.cover && f.tops?.length) { const C = v.setbacks.cover, big = Math.max(...f.tops.map(p => p.gross)); add("Lot coverage", U.n(big) + " sf on the largest floor", "Up to " + U.n(C.area) + " sf" + (C.alone ? "" : ", this building's part of what is left"), big <= C.area + 1 ? true : C.alone ? false : null, "ZR 23-362, " + U.n(C.share * 100) + "% of the lot, less what stays"); }
+    { const need = ZoningLot.seismic(f.height), z = v.zoning_lot, own = z?.seismic, fronts = ArYe.site.fronts(v.boundary), sides = [["W", f.gapW], ["E", f.gapE]].filter(q => !fronts.some(t => t.side === q[0])), got = own || (sides.length ? Math.min(...sides.map(q => q[1])) : need), inch = x => U.n(x * 12, 1) + " in";
+      add("Seismic gap beside other buildings", sides.length || own ? got > 5 ? ft(got) : inch(got) : "Streets on both sides", "At least " + inch(need) + ": 1 in for every 50 ft of " + ft(f.height), got >= need - 0.004 ? true : null, "Office rule. The structural engineer confirms it" + (got >= need - 0.004 ? "" : z ? ". Turn it on in Edit buildings" : ". Reserve it in More settings")); }
     add("Building height", ft(f.height), "Up to " + ft(v.max_height), f.height <= v.max_height + 1e-6, "Zoning analysis, to verify");
     add("Street wall height", ft(f.wall), "Up to " + ft(v.setbacks.base_height || v.max_height), f.wall > 0 && f.wall <= (v.setbacks.base_height || v.max_height) + 1e-6, "Zoning analysis, to verify");
     if (has || f.dormers.length) add("Setback above the base, from the " + (i.setback_from === "line" ? "front line" : "street wall"), ft((i.setback_from === "line" ? i.street : 0) + f.up), "At least " + ft(v.setbacks.upper || 0), (i.setback_from === "line" ? i.street : 0) + f.up >= (v.setbacks.upper || 0) - 1e-6, "Zoning analysis, to verify");

@@ -153,7 +153,7 @@ const SitePanel = (() => {
       else if (D.b !== undefined) { if (+D.b !== me.k) open(+D.b); }
       else if (D.front) document.dispatchEvent(new CustomEvent("arye-front", { detail: { front: D.front, more: !!D.more } }));
       else if (D.less !== undefined) document.dispatchEvent(new CustomEvent("arye-front", { detail: { front: me.e.key, more: false, which: me.k } }));
-      else if (D.n) { const k = +D.n; if (k !== n) change(() => { i.plan = k === 1 ? {} : { n: k, touch: i.plan?.touch !== false }; }, `${k} new building${k > 1 ? "s" : ""}${k < n ? ". The others are kept aside" : ""}`); }
+      else if (D.n) { const k = +D.n; if (k !== n) change(() => { i.plan = k === 1 ? {} : { n: k, touch: i.plan?.touch !== false, seismic: i.plan?.n > 1 ? i.plan.seismic : 1 }; }, `${k} new building${k > 1 ? "s" : ""}${k < n ? ". The others are kept aside" : ""}`); }
       else if (D.touch) planSet({ touch: D.touch === "1", gaps: {} }, D.touch === "1" ? "Side by side" : "40 ft apart");
       else if (D.even !== undefined) change(() => { const { w, share, gaps, ...o } = i.plan; i.plan = o; }, "Land divided evenly");
       else if (D.same !== undefined) { const L = many ? group : M.list.filter(q => q.ring).map(q => q.k), E1 = fronts(), p1 = ZoningLot.sizes(i.plan, E1, L, me.box[2] - me.box[0]), o = p1 && { plan: p1 }, like = structuredClone(S.inputs); if (!o) return say("The buildings do not fit with the same width.");

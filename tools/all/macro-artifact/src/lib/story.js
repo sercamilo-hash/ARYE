@@ -253,7 +253,7 @@ const Story = (() => {
       rules: () => types(k => `${n(v.unit_sizes[k].min)}-${n(v.unit_sizes[k].max)} sf`),
       feasibility: () => [["Floor area", n(v.target_area) + " sf"], ["Floors", n(v.floor_estimate)], ["Units", "~" + n(v.unit_estimate)]],
       concept: () => [["Footprint", `${n(F.x1 - F.x0)} x ${n(F.y1 - F.y0)} ft`], ["Floors", v.levels.length - 1], ["Units", n(t.all)], ["ZFA used", n(100 * m.zfa / S.zfa, 1) + "%"]],
-      mix: () => types(k => n(v.unit_mix[k], 1) + "%"),
+      mix: () => types(k => n(t.all ? 100 * t[k] / t.all : v.unit_mix[k], 1) + "%"), // what is drawn, as in the row of all the buildings
       blocking: () => [["Units", n(t.all)], ...types(k => n(t[k] || 0))],
       massing: () => [["ZFA", n(m.zfa) + " sf"], ["ZFA used", n(100 * m.zfa / S.zfa, 1) + "%"], ["Height", n(m.height) + " ft"], ["Units", n(t.all)]],
       types: () => [["Unit types", v.unit_types.types.length], ...[...v.unit_types.types].sort((a, b) => b.count - a.count).slice(0, 4).map(q => [q.name, n(q.count), q.type])],

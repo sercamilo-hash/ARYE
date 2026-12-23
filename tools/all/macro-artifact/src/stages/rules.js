@@ -2,7 +2,7 @@ const T = ["studio", "br1", "br2", "br3"], frontOf = i => i.room === "8" ? FRONT
 const HPD = { studio: [300, 350], br1: [500, 550], br2: [650, 725], br3: [850, 950] };
 const UAP = { studio: 400, br1: 575, br2: 775, br3: 950 };
 const FRONT = { studio: 10, br1: 19, br2: 28, br3: 37 };
-const FRONT8 = { studio: 10, br1: 16.4, br2: 25, br3: 33.4 }; // rooms 8 ft wide between walls, as in the office layouts of 2026
+const FRONT8 = { studio: 10, br1: 16.4, br2: 24.8, br3: 33.4 }; // rooms 8 ft wide between walls, as in the office layouts of 2026
 const HS = "HPD sizes used in office studies", US = "ZR 27-16, MIH and UAP sites", FS = "Frontages used in office studies";
 const names = l => l.map(t => U.types[t]).join(", ");
 
