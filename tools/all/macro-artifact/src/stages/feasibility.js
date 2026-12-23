@@ -14,7 +14,7 @@ ArYe.stage("feasibility", {
     lifts: num("Elevators, to size the core", "", 1, 3, 1, 2),
     low: { label: "Ultra low energy building", type: "select", options: [["no", "No"], ["yes", "Yes, 5% does not count"]], value: "no" },
     areas: { label: "Core, corridor and walls", type: "select", options: [["core", "Sized with a real core"], ["typed", "Percentages that I type"]], value: "core" },
-    counted: { ...num("Gross area that counts as ZFA", "%", 75, 100, 1, 95), show: i => i.areas === "typed" },
+    counted: { ...num("Gross area that counts as ZFA", "%", 75, 100, 0.1, 95), show: i => i.areas === "typed" },
     net: { ...num("Gross area inside units", "%", 50, 90, 1, 64), show: i => i.areas === "typed" }
   },
   compute(v, i) {
@@ -23,7 +23,7 @@ ArYe.stage("feasibility", {
     // Real core first; typed percentages only when a person asks for them.
     const r1 = x => Math.round(x * 10) / 10, area_share = i.areas === "typed" ? { counted: i.counted, net: i.net } : { counted: r1(core.counted), net: Math.max(1, r1(core.net * (1 - 0.55 / height0))) }, k = plate / 100 * area_share.counted / 100, top = n => i.ground + (n - 1) * i.typical;
     const p = s.floor_plate, allowed = Math.max(0, 1 + Math.floor((v.max_height - i.ground) / i.typical + eps)), ground = s.own?.area || v.lot_area, limit = s.own?.zfa ?? v.far * v.lot_area;
-    const at = n => (top(n) <= s.base_height + eps ? p.base : p.upper) * k, all = Array.from({ length: allowed }, (_, n) => at(n + 1)), fits = all.reduce((a, b) => a + b, 0), open = ground * k * allowed;
+    const at = n => (p.low && top(n) <= Math.min(s.rear_to, s.base_height) + eps ? p.low : top(n) <= s.base_height + eps ? p.base : p.upper + (p.dormer || 0)) * k, all = Array.from({ length: allowed }, (_, n) => at(n + 1)), fits = all.reduce((a, b) => a + b, 0), open = ground * k * allowed;
     const target = Math.floor(Math.min(limit, fits) + eps);
     const floors = []; let sum = 0;
     all.forEach((zfa, n) => { const used = Math.max(0, Math.min(zfa, target - sum)); sum += used; floors.push({ n: n + 1, z0: n ? top(n) : 0, z1: top(n + 1), zfa, used: used < 1 ? 0 : used }); });

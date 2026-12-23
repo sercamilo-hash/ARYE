@@ -32,9 +32,12 @@ function scheme(name, v, i) {
   const zs = s.side || 0, two = i.side_at === "both", side = Math.max(zs, Math.min(i.side, two ? (LW - MIN_W) / 2 : LW - MIN_W - zs)), other = two ? side : zs;
   let W = Math.max(LW - side - other, Math.min(LW, 20)), x0 = Math.min(X0 + (i.side_at === "east" ? other : side), X1 - W);
   // Depth: never leaves the yards; a shortfall is reported in the checks.
-  const front = (s.front || 0) + i.street, y0 = Y0 + front, room = Y1 - (s.rear || 0) - y0;
-  const depth = Math.max(Math.min(i.depth, room), i.corridor + 8), two2 = depth - i.corridor, more = Math.max(-(two2 / 2 - 8), Math.min(i.front_more, two2 / 2 - 8)),
-    fd = (two2 + more) / 2, sd = (two2 - more) / 2, cy = y0 + fd, ny = cy + i.corridor, own = Shape.read(i.shape); // fd front units, sd rear units
+  const front = (s.front || 0) + i.street, y0 = Y0 + front, shaped = Shape.read(i.shape), sizes = room => { const depth = Math.max(Math.min(i.depth, room), i.corridor + 8), two2 = depth - i.corridor, more = Math.max(-(two2 / 2 - 8), Math.min(i.front_more, two2 / 2 - 8)); return { room, depth, more, fd: (two2 + more) / 2, sd: (two2 - more) / 2 }; };
+  // Rear wall that steps back: the low floors go to the smaller yard, the floors above that height to the full one. Only a straight
+  // bar can do it, and the upper rear units keep a useful depth. cut = the difference between the two yards.
+  const plainBar = !shaped.wings.length && !Object.values(shaped.past).some(q => q > 0) ; let dims = sizes(Y1 - (s.rear || 0) - y0), cut = 0;
+  if (i.rear_step === "yes" && s.rear_low < s.rear && plainBar) { const d = sizes(Y1 - s.rear_low - y0), c = R3(Math.max(0, y0 + d.depth - (Y1 - s.rear))); if (c > 0.01 && d.sd - s.rear + s.rear_low >= SHALLOW) { dims = d; cut = R3(s.rear - s.rear_low); } }
+  const { room, depth, more, fd, sd } = dims, kr = cut ? Math.max(0, 1 + Math.floor((s.rear_to - v.floor_heights.ground) / v.floor_heights.typical + 1e-6)) : 0, cy = y0 + fd, ny = cy + i.corridor, own = shaped; // fd front units, sd rear units
   // On an irregular lot the walls can go past the straight rectangle; the lot and its yards cut them (lib/outline.js).
   const F = Object.values(own.past).some(q => q > 0) ? follows(v, s, own, { x0, x1: x0 + W, y0, yb: y0 + depth, cy, ny, X0, X1, street: front - (s.front || 0) }) : null; let cx0 = x0, cW = W;
   if (F) { x0 = F.P[0].x0; W = F.P.at(-1).x1 - x0; cx0 = F.c0; cW = F.c1 - F.c0; }
@@ -153,7 +156,7 @@ function scheme(name, v, i) {
   const base = F ? Outline.area(floorOf(0).P) + extra : W * depth + extra, upper = k => F ? Outline.area(floorOf(upCut, active(k)).P) + extra : Wi * (depth - upCut) + extra + active(k).reduce((t, q) => t + q.w * (upCut - q.d), 0), counted = R2(v.area_share.counted), limit = v.target_area / (counted / 100);
   let n = 0, z = 0, gross = 0, split = 0;
   const stack = () => { n = z = gross = split = 0; while (n < 90) {
-    const h = n ? v.floor_heights.typical : v.floor_heights.ground, isUp = z + h > (s.base_height || Infinity) + 1e-6, g = isUp ? upper(n - split + 1) : base;
+    const h = n ? v.floor_heights.typical : v.floor_heights.ground, isUp = z + h > (s.base_height || Infinity) + 1e-6, g = (isUp ? upper(n - split + 1) : base) - (cut && z + h > s.rear_to + 1e-6 ? cut * (isUp ? Wi : W) : 0);
     if (n && (z + h > v.max_height + 1e-6 || gross + g > limit + 1)) break;
     n++; z += h; gross += g; if (!isUp) split = n;
     if (z > v.max_height) break;
@@ -173,6 +176,9 @@ function scheme(name, v, i) {
   for (let from = Math.max(split, 1) + 1, t = 3; from <= n; t++) { const now = active(from - split), next = Math.min(n, ...now.map(q => split + lastOf(q))); plates.push({ id: "T" + t, from, to: next, height: v.floor_heights.typical, ring: ringOf(y0 + upCut, now, true), box: box(y0 + upCut, true), corridor: lane, plain: now.length ? ringOf(y0 + upCut, [], true) : undefined, bumps: now.length ? now.map(q => ({ id: q.id, x: R3(x0 + q.x), y: R3((F ? Outline.y(F.P, x0 + q.x + q.w / 2, "a") : y0) + q.d), w: R3(q.w), d: R3(upCut - q.d) })) : undefined, dormers: now, strips: strips(upCut, now, true) }); from = next + 1; }
   if (!split && i.ground === "both") plates[0].strips = strips(upCut, [], true);
   if (!split) plates[0].box = box(y0 + upCut, true);
+  // The floors above the smaller rear yard: the same plan with a shallower rear strip.
+  if (cut) { const back = r => r.map(([x, y]) => [x, y > high - 0.01 ? R3(high - cut) : y]), less = p => ({ ...p, ring: back(p.ring), ...(p.plain ? { plain: back(p.plain) } : {}), box: { ...p.box, y1: R3(high - cut) }, strips: p.strips.map(q => q.facade === "N" ? { ...q, d: R3(q.d - cut) } : q), backs: backs.map(b => ({ ...b, zones: b.zones.map(z => ({ ...z, d: R3(z.d - cut) })).filter(z => z.d > 0.05) })).filter(b => b.zones.length) });
+    plates.splice(0, plates.length, ...plates.flatMap(p => p.to <= kr ? [p] : p.from > kr ? [less(p)] : [{ ...p, to: kr }, less({ ...p, from: kr + 1 })]).map((p, n) => ({ ...p, id: "T" + (n + 1) }))); }
   // Ground floor, street side: entrance in line with the elevators and the rooms a building needs.
   const zones = [], bikes = ["bikes", "Bike room", i.bikes], bags = ["holding", "Trash holding", i.holding], central = key === "central", asked = [central ? bags : bikes, ["laundry", "Laundry", i.laundry], central ? bikes : bags, // with a central core the trash room is west of the elevators: bags do not cross the lobby
     ["meters", "Meters and mechanical", i.meters]], zy = plates[0].box.y0, zd = cy - zy;
@@ -203,10 +209,12 @@ function scheme(name, v, i) {
     unitShare: useful(all) / base * 100, whole: plates.reduce((t, p) => t + useful(p.strips) * fl(p), 0) / plates.reduce((t, p) => t + p.gross * fl(p), 0) * 100, lost: [...C, ...rooms].reduce((t, c) => t + c.w * c.d, 0), scale: k, tall: isTower(), lid, towerTop: split && n > split ? (n - split) * v.floor_heights.typical : 0, tops: plates.map(p => ({ from: p.from, to: p.to, gross: p.gross, z1: p.z1 })), short, gapW, gapE,
     clear: n > split && upCut > 0 ? Math.max(0, Math.min(i.corridor, ny - (y0 + upCut + EXT))) : i.corridor, lift: far(lifts), dead,
     slim, apart: Math.max(...stairs) - Math.min(...stairs), third: Math.hypot(W, depth) / 3, corners: open.reduce((t, e) => t + (atEnd(e) ? 1 : 2), 0),
-    floors: n, height: z, gross, wings: wings.map(q => ({ id: q.id, x: q.x, w: q.w, d: q.d, west: q.west, east: q.east, half: q.half, blind: q.blind, stair: q.stair })), dormers: dorms.map(q => ({ ...q, top: Math.min(n, split + lastOf(q)) })), dormerRule: Shape.dormers(plates, W, split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0), split, x0, y0, X0, X1, Y0, Y1, asked: own, reach, crowded, packed: !!packed, land: land.map(p => ({ ...p, x0: R3(p.x0 - x0), x1: R3(p.x1 - x0), l0: R3(p.l0 - yb0), l1: R3(p.l1 - yb0), stop: p.stop === null ? null : R3(p.stop - yb0), mid: p.mid ? R3(p.mid - yb0) : 0 })), wall: split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0, side, room, W, depth, front, auto, past: own.past, follows: !!F, can: Outline.can(v.boundary, s, { X0, X1, Y0, Y1 }), soft: F ? F.soft : [], sd, fd, more, up: upCut, cutW, cutE, single, limit, counted, zfa: gross * counted / 100, other, rear: R3(Math.min(Y1 - y0 - depth, ...wings.flatMap(q => { const L = land.filter(p => !p.street && p.x1 > x0 + q.x + 0.05 && p.x0 < x0 + q.x + q.w - 0.05); return L.length ? [Outline.least(land.filter(p => !p.street || p.open >= 0), x0 + q.x, q.w, "line") - q.yc] : []; }))), odd
+    floors: n, height: z, gross, wings: wings.map(q => ({ id: q.id, x: q.x, w: q.w, d: q.d, west: q.west, east: q.east, half: q.half, blind: q.blind, stair: q.stair })), dormers: dorms.map(q => ({ ...q, top: Math.min(n, split + lastOf(q)) })), dormerRule: Shape.dormers(plates, W, split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0), split, x0, y0, X0, X1, Y0, Y1, asked: own, reach, crowded, packed: !!packed, land: land.map(p => ({ ...p, x0: R3(p.x0 - x0), x1: R3(p.x1 - x0), l0: R3(p.l0 - yb0), l1: R3(p.l1 - yb0), stop: p.stop === null ? null : R3(p.stop - yb0), mid: p.mid ? R3(p.mid - yb0) : 0 })), wall: split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0, side, room, W, depth, front, auto, past: own.past, follows: !!F, can: Outline.can(v.boundary, s, { X0, X1, Y0, Y1 }), soft: F ? F.soft : [], sd, fd, more, step: cut ? { cut, from: kr + 1, low: R3(Y1 - high), high: R3(Y1 - high + cut), to: s.rear_to, sd: R3(sd - cut) } : null, up: upCut, cutW, cutE, single, limit, counted, zfa: gross * counted / 100, other, rear: R3(Math.min(Y1 - y0 - depth, ...wings.flatMap(q => { const L = land.filter(p => !p.street && p.x1 > x0 + q.x + 0.05 && p.x0 < x0 + q.x + q.w - 0.05); return L.length ? [Outline.least(land.filter(p => !p.street || p.open >= 0), x0 + q.x, q.w, "line") - q.yc] : []; }))), odd
   };
+  // With a step the first volume follows the plates, floors with one outline together.
+  const stacked = cut ? plates.reduce((L, p) => { const l = L.at(-1), q = { from: p.from, to: p.to, ring: p.ring, ...(p.plain ? { plain: p.plain, bumps: p.bumps } : {}), counted }; if (l && JSON.stringify(l.ring) === JSON.stringify(p.ring)) l.to = p.to; else L.push(q); return L; }, []) : null;
   return {
-    key: name, facts, cores: [...C, ...wings.map(q => q.core).filter(Boolean)], first_volume: [...(split ? [{ from: 1, to: split, ring, counted }] : []), ...(split ? plates.filter(p => p.from > split) : plates).map(p => ({ from: p.from, to: p.to, ring: p.ring, ...(p.plain ? { plain: p.plain, bumps: p.bumps } : {}), counted }))].map(q => F ? { ...q, follows: own.past } : q).map(q => odd ? { ...q, rear: facts.rear } : q),
+    key: name, facts, cores: [...C, ...wings.map(q => q.core).filter(Boolean)], first_volume: stacked || [...(split ? [{ from: 1, to: split, ring, counted }] : []), ...(split ? plates.filter(p => p.from > split) : plates).map(p => ({ from: p.from, to: p.to, ring: p.ring, ...(p.plain ? { plain: p.plain, bumps: p.bumps } : {}), counted }))].map(q => F ? { ...q, follows: own.past } : q).map(q => odd ? { ...q, rear: facts.rear } : q),
     footprint: { ring, box: box(y0), wings: wings.map(q => ({ id: q.id, corridor: q.corridor, box: { x0: R3(x0 + q.x), x1: R3(x0 + q.x + q.w), y0: R3(q.yb), y1: R3(q.yc) } })), corridor: { x: R3(cx0), y: R3(cy), w: R3(cW), d: R3(i.corridor) }, backs, strips: all, plates, open, lit, slim, rooms: [...[...rooms, ...wings.flatMap(q => q.corner || [])].map(q => ({ ...q, from: 1, to: n })), ...zones] }
   };
 }
@@ -216,7 +224,8 @@ ArYe.stage("concept", {
   inputs: {
     shape: { label: "Shape drawn by hand: dormers, wings and cores", type: "hidden", value: "" },
     scheme: { label: "Scheme", type: "select", options: Object.entries(SCHEMES).map(([k, s]) => [k, s[0]]), value: "central", show: () => false },
-    depth: { label: "Building depth", unit: "ft", type: "number", min: 40, max: 75, step: 0.5, value: 58 },
+    depth: { label: "Building depth", unit: "ft", type: "number", min: 40, max: 90, step: 0.5, value: 58 },
+    rear_step: { label: "Rear wall", type: "select", options: [["no", "Straight up"], ["yes", "Steps back above 75 ft"]], value: "no" },
     front_more: { label: "Street units deeper than rear units by", unit: "ft", type: "number", min: -10, max: 20, step: 0.5, value: 0 },
     corridor: { label: "Corridor width", unit: "ft", type: "number", min: 4, max: 8, step: 0.25, value: 5.5 },
     street: { label: "Street wall, behind the front line", unit: "ft", type: "number", min: 0, max: 20, step: 0.5, value: 0 },
@@ -243,7 +252,7 @@ ArYe.stage("concept", {
   verify(o, v, i) {
     const f = o.facts, checks = [], ft = x => R2(x) + " ft";
     const add = (rule, measured, limit, ok, source) => checks.push({ rule, measured, limit, ok, source });
-    const line = i.setback_from === "line", rings = o.first_volume.map(q => q.plain || q.ring), upper = rings.length > 1 ? rings[1] : null, off = (q, g) => { const X = g.map(p => p[0]), Y = g.map(p => p[1]); return q.side === "S" ? Math.min(...Y) - q.at : q.side === "E" ? q.at - Math.max(...X) : q.side === "N" ? q.at - Math.max(...Y) : Math.min(...X) - q.at; };
+    const line = i.setback_from === "line", rings = o.first_volume.map(q => q.plain || q.ring), has = f.step ? f.floors > f.split && f.split > 0 : rings.length > 1, upper = has ? (f.step ? rings.at(-1) : rings[1]) : null, off = (q, g) => { const X = g.map(p => p[0]), Y = g.map(p => p[1]); return q.side === "S" ? Math.min(...Y) - q.at : q.side === "E" ? q.at - Math.max(...X) : q.side === "N" ? q.at - Math.max(...Y) : Math.min(...X) - q.at; };
     if (ArYe.site.fronts(v.boundary).length > 1) add("Second street front", "Its street wall and entrance are not designed yet", "", null, "Limit of this mockup");
     // Every other street needs its own front yard and upper setback; every side lot line, its side yard.
     for (const q of v.setbacks.sides || []) {
@@ -253,7 +262,9 @@ ArYe.stage("concept", {
       if (!q.street && q.side !== "N" && q.need > 0) add("Side yard, " + (q.side === "E" ? "east" : "west"), ft(off(q, rings[0])), "At least " + ft(q.need), off(q, rings[0]) >= q.need - 1e-6, "Zoning analysis, to verify");
     }
     add("Building depth asked for", ft(i.depth), "Up to " + ft(f.room) + " between front line and rear yard", i.depth <= f.room + 1e-6, "Rear yard from zoning analysis, to verify");
-    add("Rear yard", ft(f.rear), "At least " + ft(v.setbacks.rear || 0), f.rear >= (v.setbacks.rear || 0) - 1e-6, "Zoning analysis, to verify");
+    if (f.step) { add("Rear yard up to " + ft(f.step.to) + " high", ft(f.step.low), "At least " + ft(v.setbacks.rear_low), f.step.low >= v.setbacks.rear_low - 1e-6, "ZR 23-342, to verify"); add("Rear yard above " + ft(f.step.to), ft(f.step.high) + " from floor " + f.step.from, "At least " + ft(v.setbacks.rear), f.step.high >= v.setbacks.rear - 1e-3, "ZR 23-342, to verify"); }
+    else add("Rear yard", ft(f.rear), "At least " + ft(v.setbacks.rear || 0), f.rear >= (v.setbacks.rear || 0) - 1e-6, "Zoning analysis, to verify");
+    if (i.rear_step === "yes" && !f.step) add("Step in the rear wall", "Not drawn", "Asked for", null, !v.setbacks.rear_low ? "Zoning gives one rear yard for every height" : f.asked.wings.length || f.follows ? "Only a straight building can step back" : "The building ends before the deeper yard, or its rear units would be too shallow");
     if (Math.abs(f.more - i.front_more) > 0.01) add("Difference between street and rear units", ft(f.more) + " possible", ft(i.front_more) + " asked for", false, "Each side needs at least 8 ft");
     if (f.follows) add("Plan that follows the lot", Object.entries(f.past).filter(q => q[1] > 0).map(([k, x]) => ({ S: "street", E: "east", N: "rear", W: "west" })[k] + " up to " + ft(x)).join(", "), "Cut by the lot lines and their yards", true, "City lot data, not a survey. Yards from zoning analysis, to verify");
     if (i.side > f.side + 1e-6) add("Open space at the side", ft(f.side) + " possible", ft(i.side) + " asked for", false, "Building needs " + MIN_W + " ft of width");
@@ -268,9 +279,9 @@ ArYe.stage("concept", {
     if (v.setbacks.cover && f.tops?.length) { const C = v.setbacks.cover, big = Math.max(...f.tops.map(p => p.gross)); add("Lot coverage", U.n(big) + " sf on the largest floor", "Up to " + U.n(C.area) + " sf" + (C.alone ? "" : ", this building's part of what is left"), big <= C.area + 1 ? true : C.alone ? false : null, "ZR 23-362, " + U.n(C.share * 100) + "% of the lot, less what stays"); }
     add("Building height", ft(f.height), "Up to " + ft(v.max_height), f.height <= v.max_height + 1e-6, "Zoning analysis, to verify");
     add("Street wall height", ft(f.wall), "Up to " + ft(v.setbacks.base_height || v.max_height), f.wall > 0 && f.wall <= (v.setbacks.base_height || v.max_height) + 1e-6, "Zoning analysis, to verify");
-    if (o.first_volume.length > 1 || f.dormers.length) add("Setback above the base, from the " + (i.setback_from === "line" ? "front line" : "street wall"), ft((i.setback_from === "line" ? i.street : 0) + f.up), "At least " + ft(v.setbacks.upper || 0), (i.setback_from === "line" ? i.street : 0) + f.up >= (v.setbacks.upper || 0) - 1e-6, "Zoning analysis, to verify");
-    if (o.first_volume.length > 1 && i.setback_from === "line") add("Setback may be measured from the front line", ft(f.up) + " behind the street wall", "Team to confirm", null, "Zoning Resolution, section missing");
-    if (o.first_volume.length > 1 && f.single) add("Street units above the setback", f.dormers.length ? "Only in the dormers: elsewhere the setback leaves less than " + SHALLOW + " ft" : "None: the setback leaves less than " + SHALLOW + " ft", f.dormers.length ? "A street terrace beside them" : "Rear units only, with a street terrace", null, "Working rule of this mockup, to confirm");
+    if (has || f.dormers.length) add("Setback above the base, from the " + (i.setback_from === "line" ? "front line" : "street wall"), ft((i.setback_from === "line" ? i.street : 0) + f.up), "At least " + ft(v.setbacks.upper || 0), (i.setback_from === "line" ? i.street : 0) + f.up >= (v.setbacks.upper || 0) - 1e-6, "Zoning analysis, to verify");
+    if (has && i.setback_from === "line") add("Setback may be measured from the front line", ft(f.up) + " behind the street wall", "Team to confirm", null, "Zoning Resolution, section missing");
+    if (has && f.single) add("Street units above the setback", f.dormers.length ? "Only in the dormers: elsewhere the setback leaves less than " + SHALLOW + " ft" : "None: the setback leaves less than " + SHALLOW + " ft", f.dormers.length ? "A street terrace beside them" : "Rear units only, with a street terrace", null, "Working rule of this mockup, to confirm");
     const N = x => Math.round(x).toLocaleString("en-US") + " sf";
     add("Zoning floor area of first volume", N(f.zfa) + " (" + f.counted + "% of " + N(f.gross) + " gross)", "Up to " + N(v.target_area), f.zfa <= v.target_area + 1, "Feasibility study. The percentage comes from the core and corridor there");
     add("Distance between the two stairs", ft(f.apart), "At least " + ft(f.third) + " (1/3 of the diagonal)", f.apart >= f.third, "NYC Building Code ch. 10, sprinklered building, to verify");

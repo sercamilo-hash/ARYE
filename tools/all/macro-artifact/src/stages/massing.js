@@ -56,7 +56,9 @@ function massing(v, i) {
     }
     if (v.boundary) {
       const depth = v.setbacks.sides?.[2]?.at ?? Math.max(...v.boundary.ring.map(dist)), yard = v.first_volume[0]?.rear ?? r3(depth - Math.max(...floors.flatMap(f => f.ring.map(dist))));
-      if (!(go.N > 0)) add('Rear yard', U.n(yard, 2) + ' ft', U.n(v.setbacks.rear, 2) + ' ft', yard >= v.setbacks.rear - E, SRC);
+      const lo = v.setbacks.rear_low, to = v.setbacks.rear_to, yardOf = L => r3(depth - Math.max(...L.flatMap(f => f.ring.map(dist)))), under = lo ? floors.filter(f => f.z1 <= to + 1e-6) : [], over75 = lo ? floors.filter(f => f.z1 > to + 1e-6) : [];
+      if (!(go.N > 0) && lo && !v.first_volume[0]?.rear && under.length && yard < v.setbacks.rear - E) { const a = yardOf(under), b = over75.length ? yardOf(over75) : null; add(`Rear yard up to ${U.n(to, 2)} ft high`, U.n(a, 2) + ' ft', U.n(lo, 2) + ' ft', a >= lo - E, SRC); if (b !== null) add(`Rear yard above ${U.n(to, 2)} ft`, U.n(b, 2) + ' ft', U.n(v.setbacks.rear, 2) + ' ft', b >= v.setbacks.rear - E, SRC); }
+      else if (!(go.N > 0)) add('Rear yard', U.n(yard, 2) + ' ft', U.n(v.setbacks.rear, 2) + ' ft', yard >= v.setbacks.rear - E, SRC);
       add('Every floor inside the lot', floors.filter(f => !within(f.ring, v.setbacks.ring || v.boundary.ring)).length + ' outside', 'None', floors.every(f => within(f.ring, v.setbacks.ring || v.boundary.ring)), 'Lot boundary');
     } else add('Rear yard', 'Needs the lot boundary, which does not reach this stage', U.n(v.setbacks.rear, 2) + ' ft', null, SRC);
     const over = floors.filter((f, k) => k && !within(f.ring, floors[k - 1].ring));
@@ -92,7 +94,7 @@ function axon(volume, o) {
     g += face(n.ring.map(p => [...p, h]), h ? 'var(--bg)' : 'none');
   }
   if (o.lot) g += `<polygon points="${o.lot.map(p => T(...p, 0)).join(' ')}" fill="var(--fill)" stroke="var(--soft)"/>`;
-  if (env) { const { x0, x1, y0, y1, base, top, upper } = env, u = y0 + upper; g += line([[x1, y0, 0], [x1, y0, base], [x1, u, base], [x1, u, top], [x1, y1, top], [x1, y1, 0]], limit) + line([[x0, y1, 0], [x0, y1, top], [x1, y1, top]], limit) }
+  if (env) { const { x0, x1, y0, y1, base, top, upper } = env, u = y0 + upper; g += line([[x1, y0, 0], [x1, y0, base], [x1, u, base], [x1, u, top], [x1, y1, top], [x1, y1, 0]], limit) + line([[x0, y1, 0], [x0, y1, top], [x1, y1, top]], limit); if (env.low) { const { y, z } = env.low; g += line([[x1, y1, z], [x1, y, z], [x1, y, 0], [x0, y, 0], [x0, y, z], [x0, y1, z]], limit) + line([[x0, y, z], [x1, y, z]], limit) } }
   for (const q of volume) {
     g += `<g data-vol="${U.esc(q.id)}"><title>${U.esc(`Floors ${q.from}-${q.to}, ${U.n(areaOf(q.ring))} sf each`)}</title>`;
     const n = q.to - q.from + 1, zs = [...Array(n + 1)].map((_, k) => o.levels?.[q.from - 1 + k]?.elevation ?? q.z0 + (q.z1 - q.z0) * k / n);
@@ -117,7 +119,7 @@ ArYe.axon = axon; ArYe.envelopeOf = (...a) => envelopeOf(...a);
 
 function envelopeOf(v, volume) {
   const b = box((v.boundary?.ring) || volume.flatMap(q => q.ring)), s = v.setbacks, lot = !!v.boundary;
-  return { x0: b.x0 + (lot ? s.side : 0), x1: b.x1 - (lot ? s.side : 0), y0: b.y0 + (lot ? s.front : 0), y1: b.y1 - (lot ? s.rear : 0), base: s.base_height, top: v.max_height, upper: s.upper, lot };
+  return { x0: b.x0 + (lot ? s.side : 0), x1: b.x1 - (lot ? s.side : 0), y0: b.y0 + (lot ? s.front : 0), y1: b.y1 - (lot ? s.rear : 0), base: s.base_height, top: v.max_height, upper: s.upper, lot, low: lot && s.rear_low ? { y: b.y1 - s.rear_low, z: Math.min(s.rear_to, v.max_height) } : null };
 }
 // Section with the permitted envelope in blue and every Revit level on the right.
 function section(v, out, width) {
@@ -139,10 +141,10 @@ function section(v, out, width) {
     g += `<path d="M${X(q.b)} ${y}H${end + 8}" stroke="var(--line)"/>`; if (last - y < 15) return; last = y;
     g += txt(end + 14, y + 4.5, l.name.replace('Floor ', ''), 'start', 'font-weight="600" ' + red) + txt(W - 2, y + 4.5, `${l.elevation ? '+' : ''}${U.n(l.elevation, 2)} ft`, 'end', red);
   });
-  g += `<path d="M${X(e.y0)} ${Y(0)}V${Y(e.base)}H${X(e.y0 + e.upper)}V${Y(e.top)}H${X(e.y1)}V${Y(0)}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="8 5"/>`;
+  g += `<path d="M${X(e.y0)} ${Y(0)}V${Y(e.base)}H${X(e.y0 + e.upper)}V${Y(e.top)}H${X(e.y1)}${e.low ? `V${Y(e.low.z)}H${X(e.low.y)}` : ''}V${Y(0)}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="8 5"/>`;
   const tag = (z, x) => `<path d="M${L - 4} ${Y(z)}H${x}" stroke="var(--ink)" stroke-dasharray="2 4"/>` + txt(L - 8, Y(z) + 4.5, U.n(z, 1) + ' ft', 'end', 'style="fill:var(--ink)"');
   g += tag(e.top, X(e.y0 + e.upper)) + (Math.abs(Y(e.base) - Y(e.top)) < 15 ? '' : tag(e.base, X(e.y0)));
-  g += txt(X(x0), Y(0) + 19, 'Street', 'start') + txt(end, Y(0) + 19, e.lot ? U.n(back - e.y1, 1) + ' ft yard' : 'Rear', 'end');
+  g += txt(X(x0), Y(0) + 19, 'Street', 'start') + txt(end, Y(0) + 19, e.lot ? (e.low ? U.n(back - e.low.y, 1) + ' and ' : '') + U.n(back - e.y1, 1) + ' ft yard' : 'Rear', 'end');
   return `<svg viewBox="0 0 ${W} ${H.toFixed(1)}" role="img" aria-label="Section through the building, the permitted envelope and the levels">${g}</svg>`;
 }
 

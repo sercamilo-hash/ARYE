@@ -2,7 +2,7 @@
 // the floor area and the floors change while the pointer moves. Letting go writes the change in Concept.
 const Editor = (() => {
   const past = []; let sel = ""; const N = x => Math.round(x).toLocaleString("en-US"), r1 = x => Math.round(x * 10) / 10, half = x => Math.round(x * 2) / 2, lim = (x, a, b) => Math.max(a, Math.min(b, x));
-  const KEYS = ["shape", "scheme", "depth", "side", "street", "side_at", "front_more", "dormers"], snap = c => Object.fromEntries(KEYS.map(k => [k, c[k]]));
+  const KEYS = ["shape", "scheme", "depth", "side", "street", "side_at", "front_more", "dormers", "rear_step"], snap = c => Object.fromEntries(KEYS.map(k => [k, c[k]]));
   const run = (v, c) => { const M = ArYe.mods.concept, o = M.one(c.scheme, v, c); return { ...o, f: o.facts, checks: M.verify(o, v, c) }; };
   // What is on the plan now, as an editable shape.
   const shapeOf = o => ({ dormers: (o.f.up ? o.f.dormers : o.f.asked.dormers).map(q => ({ x: q.x, w: q.w, n: q.n || 0, d: q.d || 0, ...(q.auto ? { auto: true } : {}) })), past: { ...o.f.asked.past }, wings: o.f.wings.map(q => ({ x: q.x, w: q.w, d: q.d })), cores: { ...o.f.asked.cores } });
@@ -62,7 +62,7 @@ const Editor = (() => {
   function moved(c0, o0, id, dx, dy, walls = []) {
     const c = { ...c0 }, f = o0.f, S = shapeOf(o0), [kind, n, part] = id.split(":"), W = f.W;
     if (kind === "wall") { const P = S.past, can = f.can || {}, pull = (k, have, by) => { const t = have - (P[k] || 0) - by; P[k] = lim(half(-t), 0, S.wings.length && k === "N" ? 0 : can[k] || 0); return Math.max(0, half(t)); }; // past the straight rectangle first the open space is used, then the wall follows the lot
-      if (n === "n") { const most = Math.min(75, f.room), left = pull("N", most - Math.min(c0.depth, most), dy); c.depth = lim(half(most - left), 40, most); c.shape = Shape.write(S); } if (n === "s") { c.street = lim(pull("S", c0.street, -dy), 0, 20); c.shape = Shape.write(S); }
+      if (n === "n") { const most = Math.min(90, f.room), left = pull("N", most - Math.min(c0.depth, most), dy); c.depth = lim(half(most - left), 40, most); c.shape = Shape.write(S); } if (n === "s") { c.street = lim(pull("S", c0.street, -dy), 0, 20); c.shape = Shape.write(S); }
       if (n === "e" || n === "w") { const L = { w: f.gapW, e: f.gapE }; L[n] = pull(n.toUpperCase(), P[n.toUpperCase()] ? 0 : L[n], n === "e" ? dx : -dx); c.shape = Shape.write(S); const other = n === "e" ? "w" : "e"; if (L[other] < 0.6) { c.side = L[n]; c.side_at = n === "e" ? "east" : "west"; } else if (L[n] < 0.6) { c.side = L[other]; c.side_at = other === "e" ? "east" : "west"; } else { c.side = L[n]; c.side_at = "both"; } c.side = lim(c.side, 0, 40); } return c; }
     if (kind === "lane") { c.front_more = lim(half((c0.front_more || 0) + 2 * dy), -10, 20); return c; }
     if (kind === "core") { const q = o0.cores.find(z => z.id === "core-" + n); S.cores[n] = lim(q.x - f.x0 + dx, 0, W - q.w); }
