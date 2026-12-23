@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-23T20:11Z
+Last round: 2026-12-23T20:47Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -50,3 +50,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L42 | One rear yard for every height hides floor area. A rear yard of 20 ft up to 75 ft high and 30 ft above needs a step in the back wall, which Concept now draws. | Comparison with an office massing, 2026-12-23 | code | 1 | testing |
 | L43 | A share of the gross that counts as zoning floor area is a guess until it is measured. Office layouts gave a different share than the one typed. List each deduction with its area. | Comparison with office layouts, 2026-12-23 | code | 1 | proposed |
 | L44 | Fixed minimum frontages per unit type hide plans that work. Count windows of 8 ft rooms and the area behind the core instead. | Comparison with office layouts, 2026-12-23 | code | 1 | proposed |
+| L45 | The change propagation test was left out of the usual checks, so it stayed wrong after the stage Unit types was added. Run every test file of the repository before a delivery. | Improvement round, 2026-12-23 | code | 1 | testing |
