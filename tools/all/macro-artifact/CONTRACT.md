@@ -47,6 +47,7 @@ A result may also return `hold: "reason"`: the stage can be approved, but it and
 | typical_floors | `[{id,from,to,ring,height,gross}]` |
 | volume | `[{id,from,to,ring,z0,z1}]` |
 | unit_types | `{types:[{name,type,key,count,mirrored,net,width,depth,floors,layout,chosen,choices,short,lost,clash,spare,baths,unit}], units:{"T2.N01":{name,id}}}`. `layout` is the order of the bays; `lost` = rooms nobody reaches, `clash` = doors that open onto a fixture, `spare` = sf with no room on it |
+| floor_plans | `{scale, floors:[{id,from,to,units,net,gross}]}`. scale = 48, 64, 96 or 192. The rooms are not repeated here: they come from `units` and `unit_types`. |
 | levels | `[{name,elevation}]` including roof |
 | model | the instruction object for pyRevit |
 
@@ -103,10 +104,11 @@ The starting project is invented and says so. No real address, BBL, client or pr
 
 - `src/lib/types.js`: groups equal and mirrored units and makes the inside of one: rooms, doors, furniture and interior walls. It works in the coordinates of the unit (along its windows, in from them), never in those of the building, so mirrored units get mirrored doors
 - `src/lib/flow.js`: `units` solves one option of Blocking fast enough to follow the pointer; `rail` measures every place of a core piece along the corridor; `rank` picks up to three; `settle` moves all pieces until nothing improves.
-- `src/lib/story.js`: the drawing of the project, one step per stage. `scene(M, p)` says what each part does at position `p` (0 to 10), `paint` draws it and lists the parts under the pointer, `marks` and `info` give the values of a stage, `mount` ties it to the scroll of the overview and `enter` plays it in a stage. It only reads results. A new stage needs its name in `STEPS` in the order of `process/stages.json`, its moves in `scene` and its cards in `marks` and `info`.
+- `src/lib/story.js`: the drawing of the project, one step per stage. `scene(M, p)` says what each part does at position `p` (0 to 11), `paint` draws it and lists the parts under the pointer, `marks` and `info` give the values of a stage, `mount` ties it to the scroll of the overview and `enter` plays it in a stage. It only reads results. A new stage needs its name in `STEPS` in the order of `process/stages.json`, its moves in `scene` and its cards in `marks` and `info`.
 - `src/lib/fit.js`: `start` measures about 50 real buildings on a lot and returns the first values of Concept. The page calls it when the lot or the zoning changes, only while nobody has changed or approved Concept. `tight` counts units whose rooms do not fit.
 - `src/lib/floorplan.js`: floors edited by hand. Reads the hidden input `plan` of Blocking (`{party, floors:[{from,to,N:[cell],S:[cell]}]}`, cell = type or room, width, end of the corridor) and cuts units and rooms with the core, the walls and the dormers. Units get `pieces`, `inner` and `edited`; rooms get `use` and `net`. `blocked` says why a plan cannot be edited.
 - `src/lib/planedit.js`: the editor of those floors. It only writes the plan.
+- `src/lib/planset.js`: the overall floor plans. `pieces` makes one list of shapes in feet for a floor, with the layout chosen for each unit; `svg` and `pdf` draw that same list. `measure` compares the floor with its outline, `best` is the largest scale that fits a 24 x 36 in sheet.
 - `src/lib/mixchart.js`: the picture of Unit mix and floor area, for one building or several. Deductions are typed (`d_*`, 15% at first) or measured by `Deduct`.
 - Seismic gap: `ZoningLot.seismic(height)` in feet. `lot.plan.seismic` holds the height of the tallest building; a single building uses `concept.seismic`. `lot.plan.wide` and `lot.plan.deep` hold survey dimensions of a front.
 - `src/lib/deduct.js`: measures on the plans of each floor what does not count as zoning floor area (wet walls, amenities up to 5%, bikes, half of the corridor, mechanical, 3 sf of refuse per unit, 5% energy) in the order the office lists it. Massing shows the table and can pass the share to Feasibility.

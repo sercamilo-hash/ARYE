@@ -15,14 +15,14 @@ class PropagationTest(unittest.TestCase):
         self.assertEqual(problems(self.p), [])
 
     def test_moving_the_core_keeps_zoning_and_mix(self):
-        self.assertEqual(self.ids("cores"), ["blocking", "massing", "types", "pyrevit"])
+        self.assertEqual(self.ids("cores"), ["blocking", "massing", "types", "plans", "pyrevit"])
 
     def test_changing_the_mix_keeps_the_concept(self):
-        self.assertEqual(self.ids("unit_mix"), ["blocking", "massing", "types", "pyrevit"])
+        self.assertEqual(self.ids("unit_mix"), ["blocking", "massing", "types", "plans", "pyrevit"])
 
     def test_lot_area_reaches_the_end(self):
         self.assertEqual(self.ids("lot_area"),
-                         ["zoning", "rules", "feasibility", "concept", "mix", "blocking", "massing", "types", "pyrevit"])
+                         ["zoning", "rules", "feasibility", "concept", "mix", "blocking", "massing", "types", "plans", "pyrevit"])
 
     def test_last_value_affects_nothing(self):
         self.assertEqual(self.ids("model"), [])

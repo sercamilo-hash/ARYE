@@ -46,6 +46,7 @@ ArYe.stage("types", {
   render(el, ctx) { show(el, ctx); }
 });
 const at = { name: "" }, label = (L, k) => !k ? "Suggested" : L[k].type_id === Types.turnId(L[0].type_id, true) ? "Flipped" : `Option ${k + 1}`;
+ArYe.openType = n => { at.name = n; }; // from the floor plans
 let now = null; // a unit touched on the building opens its type
 if (typeof addEventListener === "function") addEventListener("unit-type", e => { if (!now?.el.isConnected || at.name === e.detail) return; at.name = e.detail; show(now.el, now.ctx); });
 function show(el, ctx, focus) {

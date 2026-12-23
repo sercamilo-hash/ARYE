@@ -27,7 +27,10 @@
     {"id": "types", "name": "Unit types", "reads": ["units"], "delivers": ["unit_types"],
      "claude": ["Critiques each layout as an architect", "missing"], "code": ["Groups equal units, draws their rooms and measures them", "partial"], "team": "Chooses the layout of each type",
      "roles": ["generator", "measurer", "architect-critic"]},
-    {"id": "pyrevit", "name": "Revit model", "reads": ["boundary", "surroundings", "levels", "volume", "cores", "units", "unit_types"], "delivers": ["model"],
+    {"id": "plans", "name": "Floor plans", "reads": ["footprint", "cores", "units", "typical_floors", "unit_types"], "delivers": ["floor_plans"],
+     "claude": ["Critiques each floor as an architect", "missing"], "code": ["Draws every floor with the layout of each unit and measures it", "exists"], "team": "Reviews each floor before it goes to Revit",
+     "roles": ["generator", "measurer", "architect-critic"]},
+    {"id": "pyrevit", "name": "Revit model", "reads": ["boundary", "surroundings", "levels", "volume", "cores", "units", "unit_types", "floor_plans"], "delivers": ["model"],
      "claude": null, "code": ["Joins every stage; pyRevit updates only what changed", "missing"], "team": "Reviews the model and signs",
      "roles": ["measurer", "quality-control"]}
   ],
@@ -38,6 +41,6 @@
     "unit_sizes": "unit sizes", "min_frontage": "minimum frontage",
     "target_area": "target area", "unit_estimate": "unit estimate", "floor_estimate": "floor estimate", "floor_heights": "floor heights", "area_share": "areas after the core",
     "footprint": "footprint", "cores": "cores", "first_volume": "first volume", "unit_mix": "unit mix",
-    "units": "units", "typical_floors": "typical floors", "volume": "volume", "unit_types": "unit types", "levels": "levels", "model": "Revit model"
+    "units": "units", "typical_floors": "typical floors", "volume": "volume", "unit_types": "unit types", "floor_plans": "floor plans", "levels": "levels", "model": "Revit model"
   }
 }

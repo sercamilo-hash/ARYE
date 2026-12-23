@@ -1018,5 +1018,35 @@
   "change": "Show the net area of the chosen unit under the plan.",
   "state": "done",
   "why": "Shown with the buttons of the chosen unit"
+ },
+ {
+  "id": "C103",
+  "round": 17,
+  "critic": "architect",
+  "where": "Floor plans",
+  "what": "The last bedroom of a dormer unit crossed the outside wall, and a window was drawn where another unit is.",
+  "change": "Use the real walls of the unit and draw windows only where the wall is outside.",
+  "state": "done",
+  "why": "Tested on every floor of an edited building and on L and U plans"
+ },
+ {
+  "id": "C104",
+  "round": 17,
+  "critic": "page",
+  "where": "Floor plans, phone",
+  "what": "Too many rows of buttons came before the plan, and names covered the furniture.",
+  "change": "Floors in one row that slides, names placed in the free part of the room.",
+  "state": "done",
+  "why": "Seen again at 390 px"
+ },
+ {
+  "id": "C105",
+  "round": 17,
+  "critic": "architect",
+  "where": "Floor plans, sheets",
+  "what": "Buildings longer than about 150 ft need a small scale on a 24 x 36 in sheet.",
+  "change": "Split a long plan in two sheets with a match line.",
+  "state": "proposed",
+  "why": "Needs a decision on sheet size with the office template"
  }
 ]

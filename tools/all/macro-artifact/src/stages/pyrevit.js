@@ -8,7 +8,7 @@ const rectIn = (f, r) => {
   return pts.every(p => holds(r, p)) && !r.some(p => p[0] > f.x + 0.01 && p[0] < f.x + f.w - 0.01 && p[1] > f.y + 0.01 && p[1] < f.y + f.d - 0.01);
 };
 // What must be in Revit before each stage. Stages added later wait for nothing.
-const AFTER = { zoning: ['lot'], concept: ['lot'], massing: ['concept'], blocking: ['massing'], types: ['massing', 'blocking'], pyrevit: ['massing', 'blocking', 'types'] };
+const AFTER = { zoning: ['lot'], concept: ['lot'], massing: ['concept'], blocking: ['massing'], types: ['massing', 'blocking'], plans: ['massing', 'blocking', 'types'], pyrevit: ['massing', 'blocking', 'types'] };
 // Page order, except that a stage waits until everything it needs is placed.
 const order = () => {
   const ids = PROCESS.stages.map(t => t.id), left = ids.map(stage => ({ stage, after: (AFTER[stage] || []).filter(a => ids.includes(a)) })), out = [];

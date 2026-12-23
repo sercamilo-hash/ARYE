@@ -2,9 +2,9 @@
 // The overview moves it with the scroll; each stage plays the change from the stage before. Every picture is a pure function of its
 // position p, so it also goes back. Each part knows its stage values and shows them under the pointer or a finger.
 const Story = (() => {
-  const PI = Math.PI, STEPS = ["lot", "zoning", "rules", "feasibility", "concept", "mix", "blocking", "massing", "types", "pyrevit"], TYPES = ["br3", "br2", "br1", "studio"], HELD = 0.8; // each step moves for 80% of its scroll, then rests
+  const PI = Math.PI, STEPS = ["lot", "zoning", "rules", "feasibility", "concept", "mix", "blocking", "massing", "types", "plans", "pyrevit"], TYPES = ["br3", "br2", "br1", "studio"], HELD = 0.8; // each step moves for 80% of its scroll, then rests
   const clamp = (t, a = 0, b = 1) => Math.min(b, Math.max(a, t)), ease = t => { t = clamp(t); return t * t * (3 - 2 * t); }, land = t => 1 - (1 - clamp(t)) ** 3, part = (p, a, b) => clamp((p - a) / (b - a)), mix = (a, b, t) => a + (b - a) * t;
-  const KEYS = [[0, 0, PI / 2], [0.12, 0, PI / 2], [0.75, 0.62, 0.52], [1.75, 0.36, 0.44], [2.75, 0.5, 0.66], [3.75, 0.3, 0.46], [4.7, -0.38, 0.8], [5.75, 0.2, 0.5], [6.85, 0.62, 0.5], [7.9, 0.78, 0.44], [8.75, 0.4, 0.95], [9.05, 0.4, 0.95], [10, 0.5, 0.36]]; // scroll, turn, tilt
+  const KEYS = [[0, 0, PI / 2], [0.12, 0, PI / 2], [0.75, 0.62, 0.52], [1.75, 0.36, 0.44], [2.75, 0.5, 0.66], [3.75, 0.3, 0.46], [4.7, -0.38, 0.8], [5.75, 0.2, 0.5], [6.85, 0.62, 0.5], [7.9, 0.78, 0.44], [8.75, 0.4, 0.95], [9.05, 0.4, 0.95], [9.7, 0, PI / 2], [10.05, 0, PI / 2], [11, 0.5, 0.36]]; // scroll, turn, tilt
   function camera(p) { let k = 0; while (k < KEYS.length - 2 && p > KEYS[k + 1][0]) k++; const A = KEYS[k], B = KEYS[k + 1], t = ease(part(p, A[0], B[0])); return { a: mix(A[1], B[1], t), b: mix(A[2], B[2], t) }; }
   const mid = r => { const x = r.map(q => q[0]), y = r.map(q => q[1]); return [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2]; };
   // The lot cut by straight lines, so the envelope of an irregular lot follows the lot and not its box.
@@ -39,7 +39,7 @@ const Story = (() => {
   function scene(M, p) {
     const n = M.floors.length || 1, span = 0.72, one = span / (n * 0.55 + 1) * 1.6, gap = n > 1 ? (span - one) / (n - 1) : 0;
     const on = (a, b, c, d) => ease(part(p, a, b)) * (1 - ease(part(p, c, d)));
-    return { ...eye(M, p), grow: ease(part(p, 0.2, 0.75)), full: ease(part(p, 0.75, 1.5)), close: on(2.05, 2.7, 3, 3.6), low: ease(part(p, 1, 1.45)), high: ease(part(p, 1.35, 1.8)), body: 1 - ease(part(p, 2, 2.35)), size: on(2.2, 2.75, 3, 3.3), est: on(3.15, 3.8, 4, 4.35), plan: ease(part(p, 4.05, 4.4)), core: ease(part(p, 4.35, 4.8)), bars: on(5.2, 5.75, 6, 6.35), clear: on(5, 5.35, 6.1, 6.5), env: (1 - 0.65 * ease(part(p, 5.9, 6.6))) * (1 - 0.6 * on(2.05, 2.5, 3, 3.5)) * (1 - on(8.1, 8.5, 9.1, 9.5)), grey: ease(part(p, 7.05, 7.5)), dorm: on(7.35, 7.75, 8, 8.3), dark: ease(part(p, 7.35, 7.75)), cut: on(8.1, 8.7, 9, 9.45), level: ease(part(p, 9.1, 9.75)), words: 1 - ease(part(p, 1, 1.3)), at: k => part(p, 6.04 + k * gap, 6.04 + k * gap + one) };
+    return { ...eye(M, p), grow: ease(part(p, 0.2, 0.75)), full: ease(part(p, 0.75, 1.5)), close: on(2.05, 2.7, 3, 3.6), low: ease(part(p, 1, 1.45)), high: ease(part(p, 1.35, 1.8)), body: 1 - ease(part(p, 2, 2.35)), size: on(2.2, 2.75, 3, 3.3), est: on(3.15, 3.8, 4, 4.35), plan: ease(part(p, 4.05, 4.4)), core: ease(part(p, 4.35, 4.8)), bars: on(5.2, 5.75, 6, 6.35), clear: on(5, 5.35, 6.1, 6.5), env: (1 - 0.65 * ease(part(p, 5.9, 6.6))) * (1 - 0.6 * on(2.05, 2.5, 3, 3.5)) * (1 - on(8.1, 8.5, 10.1, 10.5)), grey: ease(part(p, 7.05, 7.5)), dorm: on(7.35, 7.75, 8, 8.3), dark: ease(part(p, 7.35, 7.75)), cut: on(8.1, 8.7, 10, 10.45), level: ease(part(p, 10.1, 10.75)), words: 1 - ease(part(p, 1, 1.3)), at: k => part(p, 6.04 + k * gap, 6.04 + k * gap + one) };
   }
   function paint(x, all, p, W, H, css, room, hot = [], over = "") {
     const set = all.mates || [{ N: all, k: 0, t: 0, c: all.c }], many = set.length > 1; let M = all, s0 = scene(M, p), pre = ""; room = { ...room, l: mix(room.l, room.l > 200 ? room.l + 130 : 122, s0.level) }; const cam = room.cam || { a: 0, b: 0, z: 1, x: 0, y: 0 }, a = s0.a + cam.a, b = clamp(s0.b + cam.b, Math.min(s0.b, 0.12), PI / 2), sb = Math.sin(b), cb = Math.cos(b); let sa = Math.sin(a), ca = Math.cos(a), c = M.c; const use = q => { M = q.N; c = q.c; sa = Math.sin(a + q.t); ca = Math.cos(a + q.t); s0 = scene(M, p); pre = many ? q.k + "|" : ""; }, raw = (q, z) => { const dx = q[0] - c[0], dy = q[1] - c[1]; return [dx * ca + dy * sa, -((-dx * sa + dy * ca) * sb + z * cb)]; };
@@ -117,6 +117,7 @@ const Story = (() => {
       case "roof": return rows("Building", [["Height", `${n0(M.roof)} of ${n0(v.max_height)} ft`], ["Floors", M.floors.length], ["Zoning floor area", `${n0(m.zfa || 0)} of ${n0(S.zfa || 0)} sf`]], "massing");
       case "dormer": { const d = M.floors.at(-1).bumps, w = d.reduce((s, q) => s + q.w, 0); return rows(d.length > 1 ? "Dormers" : "Dormer", [["Width", n0(w) + " ft"], ["Depth", n0(Math.max(0, ...d.map(q => q.d)), 1) + " ft"], ["Limit", "40% of the street wall, to verify"]], "massing"); }
       case "type": { const q = v.unit_types.types.find(z => z.name === a); return q ? rows(q.name, [["Units", q.count], ["Net area", [...new Set(q.net.map(x => n0(x)))].join("-") + " sf"], ["Inside", `${n0(q.width, 1)} x ${n0(q.depth, 1)} ft`]], "types") : ""; }
+      case "floorplan": { const q = (v.floor_plans?.floors || []).find(z => z.from <= +a && z.to >= +a); return q ? rows(q.from === q.to ? `Floor ${q.from}` : `Floors ${q.from}-${q.to}`, [["Units on each floor", q.units], ["Inside units", n0(q.net) + " sf"], ["Gross", n0(q.gross) + " sf"], ["Different plans", v.floor_plans.floors.length]], "plans") : ""; }
       case "level": { const q = v.levels.find(z => z.name === a); return rows(q.name, [["Elevation", n0(q.elevation, 1) + " ft"], ["In Revit", "Level"]], "pyrevit"); }
       case "model": { const c = v.model?.counts || {}; return rows("What Revit gets", [["Levels", c.levels], ["Volumes", c.volumes], ["Cores", c.cores], ["Areas of units", c.units], ["Unit types", c.unit_types], ["Neighbors", c.surroundings]], "pyrevit"); }
     }
@@ -134,6 +135,7 @@ const Story = (() => {
     if (id === "blocking") { put("units", mid(top.ring), top.z1); const f = M.floors.find(q => q.n === M.typ) || M.floors[0]; put("floor:" + f.n, lowY(f.ring), (f.z0 + f.z1) / 2); }
     if (id === "massing") { put("roof", mid(top.ring), top.z1); const d = [...top.bumps].sort((a, b) => b.w - a.w)[0]; if (d) put("dormer", [d.x + d.w * 0.95, d.y], top.z0 + 4); if (M.step) { const q = M.step.ring, y = lowY(q), x = Math.min(...q.filter(p => p[1] < y[1] + 1).map(p => p[0])); put("step", [x + (y[0] - x) * 0.4, y[1] + 5], M.step.z1); } }
     if (id === "types") { const f = M.floors.find(q => q.n === M.typ), had = new Set(); for (const q of f?.cells || []) if (q.kind === "unit" && !had.has(q.type) && had.size < 14) { had.add(q.type); put("type:" + q.type, mid(q.ring), f.z1); } }
+    if (id === "plans") { const f = M.floors.find(q => q.n === M.typ) || M.floors[0], h = v.units.corridor; put("floorplan:" + f.n, h ? [h.x + h.w * 0.9, h.y + h.d / 2] : mid(f.ring), f.z1); put(f.n === 1 ? "units" : "floorplan:1", lowY(M.floors[0].ring), 0); }
     if (id === "pyrevit") { put("model", mid(top.ring), top.z1); const f = M.floors[M.floors.length >> 1]; put("floor:" + f.n, lowY(f.ring), (f.z0 + f.z1) / 2); }
     return L;
   }
@@ -141,7 +143,7 @@ const Story = (() => {
   const values = (id, M) => marks(id, M).map(q => info(q.key, id, M)).filter((q, k, L) => q && L.indexOf(q) === k).map(q => q.split("\n")).map(q => `${q[0]}. ${q.slice(1).join(", ")}`).join("\n");
 
   // The same for several buildings: the mark that says most of each one, and its number before its values.
-  const SAYS = { lot: /^lot/, zoning: /^far/, rules: /^size/, feasibility: /^share/, concept: /^plan/, mix: /^mix/, blocking: /^units/, massing: /^roof/, types: /^type/, pyrevit: /^model/ };
+  const SAYS = { lot: /^lot/, zoning: /^far/, rules: /^size/, feasibility: /^share/, concept: /^plan/, mix: /^mix/, blocking: /^units/, massing: /^roof/, types: /^type/, plans: /^floorplan/, pyrevit: /^model/ };
   const marksOf = (id, M) => !M.mates ? marks(id, M) : M.mates.slice(0, id === "rules" ? 1 : 99).flatMap(m => marks(id, m.N).filter(q => SAYS[id].test(q.key)).slice(0, id === "types" ? 3 : 9).map(q => ({ ...q, key: m.k + "|" + q.key, m })));
   const infoOf = (key, id, M) => { if (!M.mates) return info(key, id, M); const [k, rest] = key.split("|"), m = M.mates.find(q => q.k === +k); if (!rest) return info(key, id, M); const t = info(rest, id, m.N); return t && (id === "rules" ? t : `Building ${+k + 1}: ${t}`); };
   // ---- on the page ----
@@ -257,6 +259,7 @@ const Story = (() => {
       blocking: () => [["Units", n(t.all)], ...types(k => n(t[k] || 0))],
       massing: () => [["ZFA", n(m.zfa) + " sf"], ["ZFA used", n(100 * m.zfa / S.zfa, 1) + "%"], ["Height", n(m.height) + " ft"], ["Units", n(t.all)]],
       types: () => [["Unit types", v.unit_types.types.length], ...[...v.unit_types.types].sort((a, b) => b.count - a.count).slice(0, 4).map(q => [q.name, n(q.count), q.type])],
+      plans: () => [["Different plans", v.floor_plans.floors.length], ["Floors", v.levels.length - 1], ["Units", n(t.all)], ["Inside units, of gross", (q => n(100 * q("net") / q("gross"), 1) + "%")(k => v.floor_plans.floors.reduce((a, f) => a + f[k] * (f.to - f.from + 1), 0))]],
       pyrevit: () => [["Levels", v.levels.length], ["Units", n(t.all)], ["Walls", c.walls && n(c.walls)], ["Rooms", c.rooms && n(c.rooms)]] };
     try { return L[id]().filter(q => q[1] !== undefined && q[1] !== null && !/NaN|undefined|null/.test(q[1])); } catch (e) { return []; }
   }
@@ -271,6 +274,7 @@ const Story = (() => {
       mix: () => types(k => n(100 * units(k) / all, 1) + "%"), blocking: () => [["Units", n(all)], ...types(k => n(units(k)))],
       massing: () => [["ZFA", n(sum((v, R) => mass(R).zfa)) + " sf"], ["ZFA used", n(100 * sum((v, R) => mass(R).zfa) / sum(v => v.setbacks.zfa), 1) + "%"], ["Height", span((v, R) => mass(R).height, 0, " ft")], ["Units", n(all)]],
       types: () => [["Unit types", span(v => v.unit_types.types.length)], ...types(k => n(units(k)))],
+      plans: () => [["Different plans", span(v => v.floor_plans.floors.length)], ["Floors", span(v => v.levels.length - 1)], ["Units", n(all)], ["Inside units, of gross", (q => n(100 * q("net") / q("gross"), 1) + "%")(k => sum(v => v.floor_plans.floors.reduce((a, f) => a + f[k] * (f.to - f.from + 1), 0)))]],
       pyrevit: () => [["Models", Rs.length], ["Units", n(all)], ["Walls", n(sum(v => v.model?.counts?.walls))], ["Rooms", n(sum(v => v.model?.counts?.rooms))]] };
     try { return L[id]().filter(q => !/NaN|undefined|null|^0$/.test(q[1])); } catch (e) { return []; }
   }
