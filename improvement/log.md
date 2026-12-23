@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-23T15:45Z
+Last round: 2026-12-23T17:45Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -44,3 +44,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L36 | When a list gets shorter, move what is left out to one side. Never let the open item take the number of another. | Critique of several buildings, 2026-12-23 | code | 1 | testing |
 | L37 | A check that says "complies" needs a measured number beside it. A tick for 40 ft came from the button, not from the distance. | Critique of several buildings, 2026-12-23 | code | 1 | testing |
 | L38 | Geometry is tested with many invented lots, not with three chosen ones. The faults were on lots nobody had drawn. | Quality control of several buildings, 2026-12-23 | code | 1 | testing |
+| L39 | A result is measured over a range before it is announced. The first figure for floor area lost was true at one building depth only; now two lots and three more depths are in the test. | Core comparison, 2026-12-23 | code | 1 | testing |
