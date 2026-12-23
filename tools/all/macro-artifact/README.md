@@ -1,5 +1,5 @@
 # Lot to Revit page
-Builds one page that takes a project from its lot to Revit in nine linked stages, and applies the approved changes to the model.
+Builds one page that takes a project from its lot to Revit in ten linked stages, and applies the approved changes to the model.
 
 ## When to run it
 Every stage. Approve the stages in order on the page; only approved stages go to Revit. Build the page again after changing `process/stages.json` or any file in `src/`.
@@ -22,7 +22,7 @@ Before publishing, look at it: `node tools/all/macro-artifact/review.js page.htm
 
 Optional, with Playwright installed. It uses the page as a person would, on a phone and on a computer:
 
-    node tools/all/macro-artifact/test_ui.js page.html
+    node tools/all/macro-artifact/test_ui.js page.html      # or in halves: test_ui.js page.html shots 1/2, then 2/2
     node tools/all/macro-artifact/check_projects.js FOLDER   # every saved project against the imitation of Revit; FOLDER holds index.json and stays private
 
 Open `page.html` in a browser. Then, for each round of changes:
@@ -40,7 +40,7 @@ A stage with a point the critic marked "Blocks" asks for a written reason before
 - A PDF of the zoning analysis (Zoning analysis, **Save as PDF**), 11 x 17, with every unconfirmed value marked TO VERIFY.
 - The sheets of each stage, created in Revit with number, title and view. Each stage can send its sheets alone: **Copy for Claude** gives a text of one line per sheet, only with what is new, different or removed. The `revit-sheets` skill, or the **Sheets** button in Revit, runs it with `apply_sheets`.
 - One line from Revit, such as `all: 0 created, 38 updated, 0 removed, 0 errors.` One Undo in Revit reverts it.
-- `test.js` worked if no line starts with `FAIL` and it ends with `62 passed`; `test_apply_stage.py` ends with `OK`; `test_ui.js` ends with `all passed`.
+- `test.js` worked if no line starts with `FAIL` and it ends with `65 passed`; `test_apply_stage.py` ends with `OK`; `test_ui.js` ends with `all passed`.
 
 ## Work with the lot map
 - Type an address and choose from the list, or type borough, block and lot, as three numbers with dashes. Without the city's service the list comes from the saved copy.

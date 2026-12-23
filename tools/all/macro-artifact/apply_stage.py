@@ -610,6 +610,8 @@ class Model(object):
             elif old.get("width") != op["width"]:
                 wall.ChangeTypeId(kind)
             wall.get_Parameter(DB.BuiltInParameter.WALL_HEIGHT_TYPE).Set(high.Id)  # follows the levels when they move
+            if op["kind"] == "partition":  # the unit stays one room; its walls inside do not divide it
+                wall.get_Parameter(DB.BuiltInParameter.WALL_ATTR_ROOM_BOUNDING).Set(0)
             self.mark(wall, op["id"], op, part)
 
     def do_slab(self, op):
@@ -639,6 +641,8 @@ class Model(object):
         for n in range(op["floors"][0], op["floors"][1] + 1):
             for k, x in enumerate(op["points"]):
                 want["F%02d:%s" % (n, x[3] or "%s %d" % (x[2], k))] = (n, k, x)
+        have = self.elements(op["id"])
+        old = dict((x[3], x[2]) for x in json.loads(self.tag(have[0][1])[1]).get("points", [])) if have else {}
         kept = self.sort_parts(op, want)
         for part in sorted(want):
             n, k, x = want[part]
@@ -650,6 +654,8 @@ class Model(object):
                 room.Number = "%02d-%s" % (n, x[3] or "S%02d" % (k + 1))
             else:
                 room.Location.Move(DB.XYZ(x[0], x[1], room.Location.Point.Z) - room.Location.Point)
+                if x[3] and old.get(x[3], x[2]) != x[2]:  # only a name this tool changed; one typed by hand stays
+                    room.Name = x[2]
             self.mark(room, op["id"], op, part)
 
     def sheets_of_others(self, ops):

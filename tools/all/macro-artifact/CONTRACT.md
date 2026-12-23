@@ -45,6 +45,7 @@ A result may also return `hold: "reason"`: the stage can be approved, but it and
 | units | `{floors:[{type_id,from,to,units:[{id,type,x,y,w,d,net,front,facade,door:[x,y]}]}], totals:{studio,br1,br2,br3,all}, corridor, rooms}` |
 | typical_floors | `[{id,from,to,ring,height,gross}]` |
 | volume | `[{id,from,to,ring,z0,z1}]` |
+| unit_types | `{types:[{name,type,key,count,mirrored,net,width,depth,floors,layout,chosen,choices,short,lost,clash,spare,baths,unit}], units:{"T2.N01":{name,id}}}`. `layout` is the order of the bays; `lost` = rooms nobody reaches, `clash` = doors that open onto a fixture, `spare` = sf with no room on it |
 | levels | `[{name,elevation}]` including roof |
 | model | the instruction object for pyRevit |
 
@@ -61,7 +62,7 @@ The result goes to Revit through an MCP, stage by stage. To spend few tokens, th
 | mass | `name`, `ring`, `z0`, `z1` |
 | area | `floors:[from,to]`, `ring`, `name`, `type` |
 | slab | `floors:[from,to]` (the roof is one above the last floor), `ring`, `holes` |
-| wall | `floors`, `kind` (`exterior`, `core`, `corridor`, `unit`), `width`, `lines:[[x0,y0,x1,y1]]` on the wall axis |
+| wall | `floors`, `kind` (`exterior`, `core`, `corridor`, `unit`, `partition`; a `partition` does not divide the room of its unit), `width`, `lines:[[x0,y0,x1,y1]]` on the wall axis |
 | room | `floors`, `points:[[x, y, name, unit id]]` |
 | sheet | `number`, `name`, `size`, `view` (`plan`, `site`, `section`, `elevation`, `3d`, `table`, `map`, `text`); for plans `scale` and `level` |
 | param | `target` (`project` or an id), `name`, `value` |
@@ -99,8 +100,9 @@ The starting project is invented and says so. No real address, BBL, client or pr
 
 ## Live plan, core places and paths
 
+- `src/lib/types.js`: groups equal and mirrored units and makes the inside of one: rooms, doors, furniture and interior walls. It works in the coordinates of the unit (along its windows, in from them), never in those of the building, so mirrored units get mirrored doors
 - `src/lib/flow.js`: `units` solves one option of Blocking fast enough to follow the pointer; `rail` measures every place of a core piece along the corridor; `rank` picks up to three; `settle` moves all pieces until nothing improves.
-- `src/lib/story.js`: the drawing of the project, one step per stage. `scene(M, p)` says what each part does at position `p` (0 to 9), `paint` draws it and lists the parts under the pointer, `marks` and `info` give the values of a stage, `mount` ties it to the scroll of the overview and `enter` plays it in a stage. It only reads results. A new stage needs its name in `STEPS` in the order of `process/stages.json`, its moves in `scene` and its cards in `marks` and `info`.
+- `src/lib/story.js`: the drawing of the project, one step per stage. `scene(M, p)` says what each part does at position `p` (0 to 10), `paint` draws it and lists the parts under the pointer, `marks` and `info` give the values of a stage, `mount` ties it to the scroll of the overview and `enter` plays it in a stage. It only reads results. A new stage needs its name in `STEPS` in the order of `process/stages.json`, its moves in `scene` and its cards in `marks` and `info`.
 - `src/lib/fit.js`: `start` measures about 50 real buildings on a lot and returns the first values of Concept. The page calls it when the lot or the zoning changes, only while nobody has changed or approved Concept. `tight` counts units whose rooms do not fit.
 - `src/lib/paths.js`: `search` calculates real buildings for each combination of plan, unit depths, building depth, dormers, tower and core. Nothing is learned: the same project gives the same network.
 - Both are generators, run in slices between frames. They use `Editor.run`, the same calculation as Concept. Never write a second, simpler calculation for a preview.

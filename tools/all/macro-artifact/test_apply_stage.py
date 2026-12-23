@@ -331,8 +331,10 @@ class FloorType(Kind):
 
 
 class Wall(Element):
-    def get_Parameter(self, _):
-        return Bag(Set=lambda v: setattr(self, "top", v))
+    bounding = 1
+
+    def get_Parameter(self, k):
+        return Bag(Set=lambda v: setattr(self, "bounding" if "BOUNDING" in str(k) else "top", v))
 
     def ChangeTypeId(self, k):
         self.kind = k
@@ -640,8 +642,15 @@ class Imitation(unittest.TestCase):
         now = {w.Id.Value for w in d.ours(Wall)}
         self.assertTrue(same < now, "a wall that did not move is kept")
         self.assertEqual((len(now), {r.Id.Value for r in d.ours(Room)}), (4, rooms))
+        self.assertTrue(all(w.bounding == 1 for w in d.ours(Wall)))
+        inside = pack("types", [{"op": "wall", "id": "types.wall.partition-T1", "floors": [1, 2], "kind": "partition", "width": 0.4, "lines": [[1, 1, 1, 5]]},
+                       {"op": "room", "id": "types.room.T1", "floors": [1, 2], "points": [[5, 5, "1BR-A", "N01"]]}], next="t1")
+        self.assertIn("2 created", self.send(inside))
+        walls = [w for w in d.ours(Wall) if w.entity.data["Id"].startswith("types.")]
+        self.assertEqual([w.bounding for w in walls], [0, 0], "interior walls do not divide the room of the unit")
+        self.assertTrue(all(w.top for w in walls))
         d.all.remove(d.ours(Wall)[0])
-        self.assertIn("walls 3 of 4", A.report(d))
+        self.assertIn("walls 5 of 6", A.report(d))
         self.assertIn("faulty line", self.send(full([[0, 0, 0, 0]], "v3", "v2")))
 
     def test_a_broken_text_changes_nothing(self):

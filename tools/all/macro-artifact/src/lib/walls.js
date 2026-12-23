@@ -18,7 +18,7 @@ const Walls = (() => {
     for (const w of [F.corridor || v.units.corridor, ...(v.units.wings || []).map(q => q.corridor)]) if (w) L.push({ kind: "hall", id: "hall", name: "Corridor", ring: poly(w) });
     for (const w of (v.units.rooms || []).filter(r => r.from <= n && r.to >= n)) L.push({ kind: "room", id: w.id, name: w.name, ring: poly(w) });
     F.spare.forEach((w, k) => L.push({ kind: "spare", id: "spare" + k, name: "Left over", ring: poly(w) }));
-    for (const u of F.units) L.push({ kind: "unit", id: u.id, name: U.types[u.type], ring: ccw(ArYe.unitRing(u)) });
+    for (const u of F.units) L.push({ kind: "unit", id: u.id, name: v.unit_types?.units[F.type_id + "." + u.id]?.name || U.types[u.type], ring: ccw(ArYe.unitRing(u)) });
     for (const c of v.cores) L.push({ kind: "core", id: c.id, name: c.lifts ? "Elevators" : "Stair", ring: poly(c) });
     return L;
   }
@@ -53,7 +53,7 @@ const Walls = (() => {
       for (const kind in WIDE) { const lines = W.filter(w => w.kind === kind).map(w => w.line); if (lines.length) L.push({ op: "wall", id: `pyrevit.wall.${kind}-${at}`, floors, kind, width: WIDE[kind], lines, needs }); }
       const slab = (id, floors, open) => L.push({ op: "slab", id: "pyrevit.slab." + id, floors, ring: g.ring.map(p => p.map(r3)), holes: open ? holes(g.ring) : [], needs });
       if (g.from === 1) { slab("01", [1, 1], false); if (g.to > 1) slab("02", [2, g.to], true); } else slab(at, floors, true);
-      const rooms = C.filter((c, k) => c.kind !== "spare" && (c.kind !== "hall" || C.findIndex(q => q.kind === "hall") === k)).map(c => [...heart(c.ring), c.name, c.kind === "unit" ? c.id : ""]); if (rooms.length) L.push({ op: "room", id: "pyrevit.room." + at, floors, points: rooms, needs });
+      const rooms = C.filter((c, k) => c.kind !== "spare" && (c.kind !== "hall" || C.findIndex(q => q.kind === "hall") === k)).map(c => [...heart(c.ring), c.name, c.kind === "unit" ? c.id : ""]); if (rooms.length) L.push({ op: "room", id: "pyrevit.room." + at, floors, points: rooms, needs: [...needs, "types"] });
     }
     L.push({ op: "slab", id: "pyrevit.slab.roof", floors: [last + 1, last + 1], ring: groups.at(-1).ring.map(p => p.map(r3)), holes: [], needs });
     return L;

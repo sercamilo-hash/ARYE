@@ -8,7 +8,7 @@ const rectIn = (f, r) => {
   return pts.every(p => holds(r, p)) && !r.some(p => p[0] > f.x + 0.01 && p[0] < f.x + f.w - 0.01 && p[1] > f.y + 0.01 && p[1] < f.y + f.d - 0.01);
 };
 // What must be in Revit before each stage. Stages added later wait for nothing.
-const AFTER = { zoning: ['lot'], concept: ['lot'], massing: ['concept'], blocking: ['massing'], pyrevit: ['massing', 'blocking'] };
+const AFTER = { zoning: ['lot'], concept: ['lot'], massing: ['concept'], blocking: ['massing'], types: ['massing', 'blocking'], pyrevit: ['massing', 'blocking', 'types'] };
 // Page order, except that a stage waits until everything it needs is placed.
 const order = () => {
   const ids = PROCESS.stages.map(t => t.id), left = ids.map(stage => ({ stage, after: (AFTER[stage] || []).filter(a => ids.includes(a)) })), out = [];
@@ -48,7 +48,7 @@ ArYe.stage('pyrevit', {
       }
     }
     add('Applied inside Revit', 'The reader has not been run in Revit yet', 'Test on a copy of a model', null, 'apply_stage.py');
-    const model = { schema: 'arye-revit/1', order: order().map(({ stage, after }) => ({ stage, after })), counts: { surroundings: (v.surroundings?.buildings || []).length, levels: v.levels.length, volumes: v.volume.length, cores: v.cores.length, floors, units: v.units.totals.all, unit_types: v.units.floors.length } };
+    const model = { schema: 'arye-revit/1', order: order().map(({ stage, after }) => ({ stage, after })), counts: { surroundings: (v.surroundings?.buildings || []).length, levels: v.levels.length, volumes: v.volume.length, cores: v.cores.length, floors, units: v.units.totals.all, floor_plans: v.units.floors.length, unit_types: v.unit_types.types.length } };
     if (i.build !== 'study') for (const o of Walls.ops(v)) model.counts[o.op + 's'] = (model.counts[o.op + 's'] || 0) + (o.floors[1] - o.floors[0] + 1) * (o.lines || o.points || [0]).length;
     return { model, checks };
   },
@@ -58,7 +58,7 @@ ArYe.stage('pyrevit', {
   },
   render(el, ctx) {
     const { v, out } = ctx, c = out.model.counts, open = ctx.pending.filter(n => n !== PROCESS.stages.find(t => t.id === 'pyrevit').name).length;
-    const big = [[c.floors, 'floors'], [c.units, 'unit areas'], [c.unit_types, c.unit_types === 1 ? 'floor plan' : 'different floor plans'], [c.cores, c.cores === 1 ? 'core' : 'cores']]; if (c.walls) big.push([c.walls, 'walls'], [c.rooms, 'rooms']); if (c.surroundings) big.push([c.surroundings, 'existing buildings around']);
+    const big = [[c.floors, 'floors'], [c.units, 'unit areas'], [c.unit_types, c.unit_types === 1 ? 'unit type' : 'unit types'], [c.floor_plans, c.floor_plans === 1 ? 'floor plan' : 'different floor plans'], [c.cores, c.cores === 1 ? 'core' : 'cores']]; if (c.walls) big.push([c.walls, 'walls'], [c.rooms, 'rooms']); if (c.surroundings) big.push([c.surroundings, 'existing buildings around']);
     el.innerHTML = `<div class="facts">${big.map(([n, t]) => `<span><b>${U.n(n)}</b>${t}</span>`).join('')}</div>
       
       ${open ? `<p style="margin-top:14px"><b>${quantity(open, 'earlier stage')} still to approve.</b> Only approved stages go to Revit.</p>` : ''}

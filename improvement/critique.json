@@ -558,5 +558,115 @@
   "change": "Compare opens after a file is saved; All and None appear from four stages up.",
   "state": "done",
   "why": ""
+ },
+ {
+  "id": "C57",
+  "round": 11,
+  "critic": "architect",
+  "where": "Unit types",
+  "what": "Doors open onto tubs and beds, and differ between units of one type.",
+  "change": "Doors and furniture are chosen together in the coordinates of the unit; what still collides is a check.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C58",
+  "round": 11,
+  "critic": "architect",
+  "where": "Unit types",
+  "what": "Bedrooms with no way in are suggested as normal layouts.",
+  "change": "Each room is reached from the entry without crossing a bedroom; a layout that loses a room goes last and says so.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C59",
+  "round": 11,
+  "critic": "architect",
+  "where": "Unit types",
+  "what": "The way into the home goes through a kitchen counter.",
+  "change": "A kitchen is a way through only with 3 ft clear of the counter, an office value to verify.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C60",
+  "round": 11,
+  "critic": "architect",
+  "where": "Unit types",
+  "what": "Closets and laundry open into the wrong room.",
+  "change": "Each opens to its own room, on its longest side; laundry never through a bedroom.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C61",
+  "round": 11,
+  "critic": "architect",
+  "where": "Unit types",
+  "what": "A windowed room larger than the bedroom is called Dining.",
+  "change": "It is called Extra room; a strip under 6 ft is an Alcove.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C62",
+  "round": 11,
+  "critic": "architect",
+  "where": "Unit types",
+  "what": "Bathrooms follow the depth of the unit and nobody says so.",
+  "change": "The count by type is shown and marked for the office to confirm.",
+  "state": "open",
+  "why": "The office has to set the number of bathrooms by type."
+ },
+ {
+  "id": "C63",
+  "round": 11,
+  "critic": "architect",
+  "where": "Unit types",
+  "what": "Leftover floor is drawn as solid wall.",
+  "change": "Drawn as Unassigned with its area, and listed in Checks.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C64",
+  "round": 11,
+  "critic": "page",
+  "where": "Unit types",
+  "what": "On the phone a layout is chosen without seeing the plan.",
+  "change": "The choice sits on the plan, controls go last, the drawing is lower.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C65",
+  "round": 11,
+  "critic": "page",
+  "where": "Unit types",
+  "what": "Touching a unit on the building does not open its type.",
+  "change": "It opens it, and every type has a mark.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C66",
+  "round": 11,
+  "critic": "page",
+  "where": "Unit types",
+  "what": "The sheets promised unit plans and showed the whole floor.",
+  "change": "One sheet, A-410, with no drawing promised; a person places the plans.",
+  "state": "done",
+  "why": ""
+ },
+ {
+  "id": "C67",
+  "round": 11,
+  "critic": "page",
+  "where": "Unit types",
+  "what": "A slider for the tolerance that changes almost nothing.",
+  "change": "A choice of three: equal, within 6 in, within 18 in.",
+  "state": "done",
+  "why": ""
  }
 ]

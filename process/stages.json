@@ -24,7 +24,10 @@
     {"id": "massing", "name": "Massing", "reads": ["first_volume", "typical_floors", "floor_heights", "max_height", "setbacks", "far"], "delivers": ["volume", "levels"],
      "claude": ["Critiques the volume and how it meets the street", "missing"], "code": ["Stacks floors, measures ZFA and height", "partial"], "team": "Approves the volume",
      "roles": ["generator", "measurer", "architect-critic"]},
-    {"id": "pyrevit", "name": "Revit model", "reads": ["boundary", "surroundings", "levels", "volume", "cores", "units"], "delivers": ["model"],
+    {"id": "types", "name": "Unit types", "reads": ["units"], "delivers": ["unit_types"],
+     "claude": ["Critiques each layout as an architect", "missing"], "code": ["Groups equal units, draws their rooms and measures them", "partial"], "team": "Chooses the layout of each type",
+     "roles": ["generator", "measurer", "architect-critic"]},
+    {"id": "pyrevit", "name": "Revit model", "reads": ["boundary", "surroundings", "levels", "volume", "cores", "units", "unit_types"], "delivers": ["model"],
      "claude": null, "code": ["Joins every stage; pyRevit updates only what changed", "missing"], "team": "Reviews the model and signs",
      "roles": ["measurer", "quality-control"]}
   ],
@@ -35,6 +38,6 @@
     "unit_sizes": "unit sizes", "min_frontage": "minimum frontage",
     "target_area": "target area", "unit_estimate": "unit estimate", "floor_estimate": "floor estimate", "floor_heights": "floor heights", "area_share": "areas after the core",
     "footprint": "footprint", "cores": "cores", "first_volume": "first volume", "unit_mix": "unit mix",
-    "units": "units", "typical_floors": "typical floors", "volume": "volume", "levels": "levels", "model": "Revit model"
+    "units": "units", "typical_floors": "typical floors", "volume": "volume", "unit_types": "unit types", "levels": "levels", "model": "Revit model"
   }
 }
