@@ -2,7 +2,7 @@
 """Downloads every New York City lot, building and street once, to build the map of the Lot to Revit page.
 
 Usage: python3 download.py FOLDER        (about 2 GB of traffic; run it again to resume)
-Public city data. Owner names are never requested. FOLDER must be outside this repository.
+Public city data. Owner names are never requested here: the zoning PDF asks for its own block. FOLDER must be outside this repository.
 """
 import concurrent.futures as pool
 import gzip

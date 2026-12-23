@@ -2,19 +2,20 @@
 // needs no library and no print window, so it works inside claude.ai, on the web and from a saved file.
 const Pdf = (() => {
   const W = "278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584".split(" ").map(Number);
+  const B = "278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 333 333 584 584 584 611 975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 667 778 722 667 611 722 667 944 667 667 611 333 278 333 584 556 333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 611 611 389 556 333 611 556 778 556 556 500 389 280 389 584".split(" ").map(Number); // bold
   const plain = t => String(t).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\u00d7/g, "x").replace(/\u2026/g, "...").replace(/\u2264/g, "<=").replace(/\u2265/g, ">=").normalize("NFKD").replace(/[^\x20-\x7e\n]/g, "");
-  const width = (t, s, b) => [...t].reduce((a, c) => a + (W[c.charCodeAt(0) - 32] || 556), 0) / 1000 * s * (b ? 1.06 : 1);
+  const width = (t, s, b) => [...t].reduce((a, c) => a + ((b ? B : W)[c.charCodeAt(0) - 32] || 556), 0) / 1000 * s;
   const wrap = (t, s, max, b) => plain(t).split("\n").flatMap(p => { const out = []; let l = ""; for (let w of p.split(" ")) { while (width(w, s, b) > max) { let n = w.length - 1; while (n > 1 && width(w.slice(0, n), s, b) > max) n--; if (l) { out.push(l); l = ""; } out.push(w.slice(0, n)); w = w.slice(n); } const x = l ? l + " " + w : w; if (width(x, s, b) > max) { out.push(l); l = w; } else l = x; } out.push(l); return out; });
   const n = x => (Math.round(x * 100) / 100).toString(), safe = t => plain(t).replace(/([\\()])/g, "\\$1");
   function make(w, h, title) {
     const pages = []; let c = null;
-    return { w, h, page() { c = []; pages.push(c); return this; }, get count() { return pages.length; }, on(k, f) { const keep = c; c = pages[k]; f(); c = keep; },
+    return { w, h, raw(s) { c.push(s); return this; }, page() { c = []; pages.push(c); return this; }, get count() { return pages.length; }, on(k, f) { const keep = c; c = pages[k]; f(); c = keep; },
       text(x, y, t, s = 7, o = {}) { const a = plain(t), k = width(a, s, o.b), X = o.a === "end" ? x - k : o.a === "middle" ? x - k / 2 : x; c.push(`BT ${n(o.g || 0)} g /F${o.b ? 2 : 1} ${n(s)} Tf ${n(X)} ${n(h - y)} Td (${safe(a)}) Tj ET`); return this; },
       box(x, y, bw, bh, g) { c.push(`${n(g)} g ${n(x)} ${n(h - y - bh)} ${n(bw)} ${n(bh)} re f`); return this; }, tint(x, y, bw, bh, rgb) { c.push(`${rgb.map(n).join(" ")} rg ${n(x)} ${n(h - y - bh)} ${n(bw)} ${n(bh)} re f`); return this; },
       line(x1, y1, x2, y2, lw = 0.5) { c.push(`0 G ${n(lw)} w ${n(x1)} ${n(h - y1)} m ${n(x2)} ${n(h - y2)} l S`); return this; },
       poly(p, o = {}) { c.push(`${o.fill !== undefined ? n(o.fill) + " g " : ""}0 G ${n(o.lw || 0.7)} w ${o.dash ? "[" + o.dash + "] 0 d " : ""}${p.map((q, k) => `${n(q[0])} ${n(h - q[1])} ${k ? "l" : "m"}`).join(" ")} h ${o.fill !== undefined ? "B" : "S"}${o.dash ? " [] 0 d" : ""}`); return this; },
-      end() { const obj = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, k) => `${6 + k * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>", `<< /Title (${safe(title)}) /Producer (AR|YE Lot to Revit) >>`];
-        pages.forEach((p, k) => { const t = p.join("\n"); obj.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(w)} ${n(h)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + k * 2} 0 R >>`, `<< /Length ${t.length} >>\nstream\n${t}\nendstream`); });
+      end() { const obj = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, k) => `${6 + k * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>", `<< /Title (${safe(title)}) /Producer (AR|YE Lot to Revit) >>`];
+        pages.forEach((p, k) => { const t = p.join("\n"); obj.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(w)} ${n(h)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /ExtGState << /Half << /ca .5 >> >> >> /Contents ${7 + k * 2} 0 R >>`, `<< /Length ${t.length} >>\nstream\n${t}\nendstream`); });
         let s = "%PDF-1.4\n"; const at = obj.map((o, k) => { const p = s.length; s += `${k + 1} 0 obj\n${o}\nendobj\n`; return p; }), x = s.length; return s + `xref\n0 ${obj.length + 1}\n0000000000 65535 f \n${at.map(p => String(p).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size ${obj.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${x}\n%%EOF`; } };
   }
   // The office zoning analysis: 11 x 17 upright, ZR column outside the grid, grey chapter bars, all capitals.
@@ -43,6 +44,6 @@ const Pdf = (() => {
     for (let k = 0; k < d.count; k++) d.on(k, () => { d.text(756, 1200, `${up(o.name)} - ZONING ANALYSIS - PAGE ${k + 1} OF ${d.count}`, 6.5, { a: "end" }); d.text(28, 1200, `AR|YE   ${o.date}   VALUES MARKED TO VERIFY ARE NOT CONFIRMED BY THE OFFICE`, 6.5); });
     return d.end();
   }
-  return { make, zoning, wrap, width };
+  return { make, zoning, wrap, width, plain, safe };
 })();
 globalThis.Pdf = Pdf;

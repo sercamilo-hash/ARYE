@@ -310,6 +310,13 @@ const CityMap = (() => {
       if (other) { picked = lastPick = group = null; asked = form.q.value = ""; say.textContent = ""; ask(null); el.querySelector(".mapmany").setAttribute("aria-pressed", "false"); if (own[0] && index) return show(own[0], true); card.hidden = true; if (index) { const b = box(index.shore.flat()); see = { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, s: Math.min(W / (b[2] - b[0]), H / (b[3] - b[1])) }; } return redraw(); }
       if (group) many(); else if (picked) show(picked); };
   }
-  return { unpack, read, find, suggest, sides, build, site, union, open, boro: BORO, file: get, get live() { return live; }, from(where, how) { base = where; index = null; folder = true; if (how) return (globalThis.fetch = how); } };
+  // What the city record says of some tax lots, by BBL. null when the record cannot be read now.
+  async function records(ids) {
+    try { await start(); const where = `BBL IN (${ids.map(Number).join()})`, want = new Set(ids), [got, more] = await Promise.all([live ? askLots({ where }) : Promise.all([...new Set(ids.flatMap(id => index.blocks[+id.slice(0, 6)] || []))].map(lots)).then(L => L.flat().filter(l => want.has(l.id))),
+      // Owner and recorded sides, only for the PDF of this block. The downloaded map never has them.
+      live ? City.rows("lots", { where, outFields: "BBL,OwnerName,LotFront,LotDepth", returnGeometry: "false" }).then(L => Object.fromEntries(L.map(([a]) => [Math.round(a.BBL), a]))).catch(() => ({})) : get("blocks.json").catch(() => ({}))]);
+      return got.length ? Object.fromEntries(got.map(l => [l.id, { built: +l.record.BldgArea || 0, units: +l.record.UnitsRes || 0, floors: +l.floors || 0, use: l.use, special: l.record.SPDist1 || "", owner: more[l.id]?.OwnerName || "", front: +more[l.id]?.LotFront || 0, depth: +more[l.id]?.LotDepth || 0 }])) : null; } catch { return null; }
+  }
+  return { unpack, inside, records, read, find, suggest, sides, build, site, union, open, boro: BORO, file: get, get live() { return live; }, from(where, how) { base = where; index = null; folder = true; if (how) return (globalThis.fetch = how); } };
 })();
 globalThis.CityMap = CityMap;

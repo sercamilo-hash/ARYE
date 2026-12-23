@@ -938,5 +938,25 @@
   "change": "A layout for that shape: a hall behind the core with a door to each bedroom. Asked by the office.",
   "state": "done",
   "why": "Done, with a test on several widths and both sides. The kitchen is a single wall, 9.5 ft long: the office confirms it."
+ },
+ {
+  "id": "C95",
+  "round": 14,
+  "critic": "office",
+  "where": "Zoning analysis",
+  "what": "The PDF was a list of rows, not the drawing set the office gives to a client.",
+  "change": "An 11 x 17 set in the office format: site plan, full block, within 100 feet of a wide street, adjusted average. Asked by the office.",
+  "state": "done",
+  "why": "Done. Pages that do not apply are left out and said. The record of the other lots is asked when the file is made. Owner names are read only for that PDF, live or from a file beside the page, never from this repository."
+ },
+ {
+  "id": "C96",
+  "round": 14,
+  "critic": "office",
+  "where": "Every stage",
+  "what": "With several buildings, each stage showed one of them. The project as a whole was only in the animation.",
+  "change": "Every stage opens with all the buildings, drawn together and compared in a table, and each one opens in detail from there. Asked by the office.",
+  "state": "done",
+  "why": "Done. One approval covers all the buildings, and the count of failing checks is by building."
  }
 ]
