@@ -2,13 +2,13 @@
 const Types = (() => {
   const r3 = x => Math.round(x * 1000) / 1000, r1 = x => Math.round(x * 10) / 10, WALL = 0.4, ORDER = ["studio", "br1", "br2", "br3"];
   // The unit seen from inside its window wall, windows below: widths and depths from left to right.
-  const seen = u => { const L = Rooms.local(u), back = u.facade === "N" || u.facade === "W"; return { z: back ? [...L.zones].reverse() : L.zones, back, wet: (u.wet === "R") !== back }; };
+  const seen = u => { const L = Rooms.local(u), back = u.facade === "N" || u.facade === "W"; return { z: back ? [...L.zones].reverse() : L.zones, dark: Math.round((u.bays || []).reduce((t, q) => t + (q.dark ? q.w : 0), 0)), back, wet: (u.wet === "R") !== back }; };
   const away = (a, b) => a.length !== b.length ? 1e9 : Math.max(...a.map((q, k) => Math.max(Math.abs(q[0] - b[k][0]), Math.abs(q[1] - b[k][1])))), flip = z => [...z].reverse(), name = z => z.map(q => `${r1(q[0])}x${r1(q[1])}`).join("_");
   const turnId = (id, on) => !on || !id ? id : id.endsWith("'") ? id.slice(0, -1) : id + "'";
   // Groups of one floor list. within = how far, in feet, two shapes may differ and still be one type.
   function group(floors, within) {
-    const exact = new Map(); for (const f of floors) for (const u of f.units) { const s = seen(u); if (!s.z.length) continue; const a = name(s.z), b = name(flip(s.z)), key = u.type + ":" + (b < a ? b : a), g = exact.get(key) || { key, type: u.type, z: b < a ? flip(s.z) : s.z, all: [], n: 0 }; g.all.push({ f, u, s }); g.n += f.to - f.from + 1; exact.set(key, g); }
-    const out = []; for (const g of [...exact.values()].sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : 1))) { const t = out.find(t => t.type === g.type && Math.min(away(t.z, g.z), away(t.z, flip(g.z))) <= within + 1e-6); if (t) { t.all.push(...g.all); t.n += g.n; } else out.push(g); }
+    const exact = new Map(); for (const f of floors) for (const u of f.units) { const s = seen(u); if (!s.z.length) continue; const a = name(s.z), b = name(flip(s.z)), key = u.type + ":" + (b < a ? b : a) + (s.dark ? "+" + s.dark : ""), g = exact.get(key) || { key, type: u.type, z: b < a ? flip(s.z) : s.z, dark: s.dark, all: [], n: 0 }; g.all.push({ f, u, s }); g.n += f.to - f.from + 1; exact.set(key, g); }
+    const out = []; for (const g of [...exact.values()].sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : 1))) { const t = out.find(t => t.type === g.type && t.dark === g.dark && Math.min(away(t.z, g.z), away(t.z, flip(g.z))) <= within + 1e-6); if (t) { t.all.push(...g.all); t.n += g.n; } else out.push(g); }
     out.sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || b.n - a.n || (a.key < b.key ? -1 : 1));
     const seq = {}; for (const t of out) { const k = seq[t.type] = (seq[t.type] ?? -1) + 1; t.name = `${U.types[t.type]}-${k < 26 ? String.fromCharCode(65 + k) : k + 1}${t.all[0].u.office && Rooms.of(t.all[0].u).rooms.some(q => q.name === "Home office") ? " + office" : ""}`; const even = away(t.z, flip(t.z)) < 0.3; for (const q of t.all) q.mirror = even ? q.s.wet : away(q.s.z, t.z) > away(flip(q.s.z), t.z); }
     return out;
@@ -76,8 +76,9 @@ const Types = (() => {
   const furniture = (u, l) => { const p = plan(u, l); return p.things.map(p.F.out); };
   // ---- drawing: windows below, walls solid, one scale ----
   function draw(u, l, s, big) {
-    const { F, R, doors, things, free, spare } = plan(u, l), L = F.L, rev = u.facade === "N" || u.facade === "W", turn = l.id.endsWith("'") !== rev, W = L.W, pad = big ? 22 : 3, H = L.full * s + pad * 2, A = a => turn ? W - a : a, X = a => r1(pad + A(a) * s), Y = b => r1(H - pad - b * s), rect = (q, fill, more = "") => `<rect x="${Math.min(X(q.a), X(q.a + q.w))}" y="${Y(q.b + q.d)}" width="${r1(q.w * s)}" height="${r1(q.d * s)}" fill="${fill}" ${more}/>`, soft = `stroke="var(--soft)" stroke-width="1" fill="none"`;
+    const { F, R, doors, things, free, spare } = plan(u, l), L = F.L, rev = u.facade === "N" || u.facade === "W", turn = l.id.endsWith("'") !== rev, W = L.W, pad = big ? 22 : 3, H = L.full * s + pad * 2, lo = Math.min(0, ...R.map(q => q.dark ? q.a - 0.4 : 0)), hi = Math.max(W, ...R.map(q => q.dark ? q.a + q.w + 0.4 : 0)), A = a => turn ? hi - a : a - lo, X = a => r1(pad + A(a) * s), Y = b => r1(H - pad - b * s), rect = (q, fill, more = "") => `<rect x="${Math.min(X(q.a), X(q.a + q.w))}" y="${Y(q.b + q.d)}" width="${r1(q.w * s)}" height="${r1(q.d * s)}" fill="${fill}" ${more}/>`, soft = `stroke="var(--soft)" stroke-width="1" fill="none"`;
     let a = 0, g = ""; const z = l.id.endsWith("'") ? [...L.zones].reverse() : L.zones, top = []; for (const [w, d] of z) { top.push([a, d], [a + w, d]); a += w; } g += `<polygon points="${[[0, 0], ...top, [W, 0]].map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" fill="var(--core)" stroke="var(--core)" stroke-width="${r1(0.9 * s)}"/>`;
+    for (const q of R) if (q.dark) g += rect({ a: q.a - 0.5, b: q.b - 0.5, w: q.w + 1, d: q.d + 1 }, "var(--core)");
     for (const q of free) g += rect({ ...q, w: q.w + 0.05 }, "var(--spare)");
     const live = q => ["live", "bed", "cook"].includes(q.kind); for (const q of R) g += rect(q, live(q) ? `var(--${u.type})` : "var(--bg)", big && q.name ? `data-tip="${U.esc(`${q.name}\n${r1(q.w)} x ${r1(q.d)} ft\n${U.n(q.area)} sf`)}"` : "");
     for (const d of doors) g += rect(d.v ? { a: d.at - d.gap / 2 - 0.03, w: d.gap + 0.06, b: d.s, d: d.e - d.s } : { a: d.s, w: d.e - d.s, b: d.at - d.gap / 2 - 0.03, d: d.gap + 0.06 }, "var(--bg)");
@@ -89,7 +90,7 @@ const Types = (() => {
       const word = (q, T, size, back) => { const w = q.w * s, h = q.d * s, cx = r1((X(q.a) + X(q.a + q.w)) / 2), cy = Y(q.b + q.d / 2), t = (y, x, b) => `<text x="${cx}" y="${r1(y)}" font-size="${b ? 13 : 12}" text-anchor="middle" pointer-events="none" style="fill:var(--ink);paint-order:stroke;stroke:${back};stroke-width:4px" ${b ? 'font-weight="600"' : ""}>${x}</text>`; if (T.length * 7.4 < w && h > 15) { const two = h > 38 && size.length * 6.6 < w; return t(cy + (two ? -2 : 4.5), T, 1) + (two ? t(cy + 14, size) : ""); } return T.length * 7.4 < h && w > 15 ? `<text transform="translate(${r1(cx + 4)} ${cy}) rotate(-90)" font-size="12" text-anchor="middle" pointer-events="none">${T}</text>` : ""; };
       for (const q of R) if (q.name) g += word(q, q.name === "Living and sleeping" ? "Living" : q.name, q.kind === "closet" ? "" : `${r1(q.w)} x ${r1(q.d)}`, live(q) ? `var(--${u.type})` : "var(--bg)");
       if (spare) { const x0 = Math.min(...free.map(q => q.a)), x1 = Math.max(...free.map(q => q.a + q.w)), y0 = Math.min(...free.map(q => q.b)), y1 = Math.max(...free.map(q => q.b + q.d)); if ((x1 - x0) * (y1 - y0) < spare * 1.6) g += word({ a: x0, b: y0, w: x1 - x0, d: y1 - y0 }, "Unassigned", `${spare} sf`, "var(--spare)"); } }
-    const w = r1(W * s + pad * 2); return `<svg viewBox="0 0 ${w} ${r1(H)}" width="${w}" height="${r1(H)}" role="img" aria-label="Layout: ${R.filter(q => q.name).map(q => `${q.name} ${r1(q.w)} by ${r1(q.d)} ft`).join(", ")}">${g}</svg>`;
+    const w = r1((hi - lo) * s + pad * 2); return `<svg viewBox="0 0 ${w} ${r1(H)}" width="${w}" height="${r1(H)}" role="img" aria-label="Layout: ${R.filter(q => q.name).map(q => `${q.name} ${r1(q.w)} by ${r1(q.d)} ft`).join(", ")}">${g}</svg>`;
   }
   return { group, own, turnId, plan, lost, walls, furniture, layout, picks, draw, WALL };
 })();

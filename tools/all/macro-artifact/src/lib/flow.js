@@ -25,7 +25,7 @@ const Flow = (() => {
   function* settle(v, inputs, c0) {
     let c = c0, o = Editor.run(v, c), now = cost(o, units(v, o, inputs.blocking));
     for (let turn = 0; turn < 3; turn++) { let moved = false;
-      for (const k of o.cores.filter(q => !q.wing).map(q => q.id.slice(5))) { let last = []; for (const l of rail(v, inputs, c, k)) { last = l; yield { c, o }; } const b = last.reduce((a, q) => !a || q.cost < a.cost ? q : a, null); if (b && b.cost < now - 0.5) { c = { ...c, shape: b.shape }; o = Editor.run(v, c); now = b.cost; moved = true; yield { c, o, moved: k }; } }
+      for (const k of o.cores.filter(q => !q.wing && !q.corner).map(q => q.id.slice(5))) { let last = []; for (const l of rail(v, inputs, c, k)) { last = l; yield { c, o }; } const b = last.reduce((a, q) => !a || q.cost < a.cost ? q : a, null); if (b && b.cost < now - 0.5) { c = { ...c, shape: b.shape }; o = Editor.run(v, c); now = b.cost; moved = true; yield { c, o, moved: k }; } }
       if (!moved) break; }
     return { c, o };
   }

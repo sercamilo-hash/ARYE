@@ -12,11 +12,11 @@ const Hands = (() => {
     if (plan) put("lane", B.x0 + (B.x1 - B.x0) * 0.08, C.y + C.d / 2, 0, [0, 1], "Corridor", `rear units ${r1(B.y1 - C.y - C.d)} ft deep`, wall);
     if (up && (!plan || floor > f.split)) f.dormers.forEach((q, k) => { const y = B.y0 + (up + (q.d || 0)) / 2, id = "dormer:" + k, z = q.n ? M.floors[f.split + q.n - 1]?.z1 ?? zt : zt; put(id, B.x0 + q.x + q.w / 2, y, z, [1, 0], `Dormer ${k + 1}`, r1(q.w) + " ft"); if (sel === id) { put(id + ":l", B.x0 + q.x, y, z, [1, 0], "Left side of the dormer", r1(q.w) + " ft", wall); put(id + ":r", B.x0 + q.x + q.w, y, z, [1, 0], "Right side of the dormer", r1(q.w) + " ft", wall); } });
     f.wings.forEach((q, k) => { const id = "wing:" + k, x = B.x0 + q.x + q.w / 2, y = B.y1 + q.d / 2; put(id, x, y, zt, [1, 0], `Wing ${q.id}`, `${r1(q.w)} x ${r1(q.d)} ft`); put(id + ":e", x, B.y1 + q.d, zt, [0, 1], `End of wing ${q.id}`, r1(q.d) + " ft long", wall); if (sel === id) { put(id + ":l", B.x0 + q.x, y, zt, [1, 0], "Left side of the wing", r1(q.w) + " ft", wall); put(id + ":r", B.x0 + q.x + q.w, y, zt, [1, 0], "Right side of the wing", r1(q.w) + " ft", wall); } });
-    for (const c of o.cores) if (!c.wing) put("core:" + c.id.slice(5), c.x + c.w / 2, c.y + c.d / 2, zt, [1, 0], c.lifts ? "Elevators" : "Stair", r1(c.x - f.x0) + " ft from the west", { core: true });
+    for (const c of o.cores) if (!c.wing && !c.corner) put("core:" + c.id.slice(5), c.x + c.w / 2, c.y + c.d / 2, zt, [1, 0], c.lifts ? "Elevators" : "Stair", r1(c.x - f.x0) + " ft from the west", { core: true });
     return L;
   }
   const ready = h => { hand = h; now = null; cancelAnimationFrame(job); job = 0; busy = ""; best = []; const v = h?.values; if (!v?.boundary || !v.setbacks || !h.inputs.concept) return; try { now = Editor.run(v, h.inputs.concept); walls = Editor.wallsOf(v.units, now.f); } catch { now = null; } if (now && sel && !exists(sel)) sel = ""; };
-  const exists = id => { const [k, n] = id.split(":"); return k === "core" ? now.cores.some(c => c.id === "core-" + n && !c.wing) : !!now.f[k + "s"]?.[n]; };
+  const exists = id => { const [k, n] = id.split(":"); return k === "core" ? now.cores.some(c => c.id === "core-" + n && !c.wing && !c.corner) : !!now.f[k + "s"]?.[n]; };
   // Put the buttons over the picture. P turns feet into screen points.
   function place(el, M, P, W, H, o) {
     const show = on(o.stage) && M.floors.length && (o.plan || !o.open && !o.floor); if (!show) { if (el.firstChild && !drag) el.textContent = ""; return; }
@@ -61,7 +61,7 @@ const Hands = (() => {
     if (!now) return; if (why) return hand.say(why); const c = hand.inputs.concept, S = Editor.shapeOf(now), [k, n] = sel.split(":"), put = (msg, more) => { S.dormers.forEach(z => { if (k === "dormer") delete z.auto; }); Editor.keep(hand, { ...c, shape: Shape.write(S), ...more }, msg); };
     if (d === "done") { sel = ""; return again(); } if (d === "undo") { sel = ""; return Editor.undo(hand); }
     if (d === "fit") { sel = ""; const q = Fit.start(hand.values, hand.inputs); return Fit.mark(q.concept) === Fit.mark(c) ? hand.say("This is already the best start for this lot") : hand.setIn({ concept: q.concept }, Fit.say(q)); }
-    if (d.startsWith("plan-")) { const p = d.slice(5); S.wings = Editor.plan(p, now.f, c.corridor, Editor.deepest(hand.values, c.corridor)); sel = ""; return put("Plan shape: " + Editor.PLANS[p][0]); }
+    if (d.startsWith("plan-")) { const p = d.slice(5); S.wings = Editor.plan(p, now.f, c.corridor, Editor.deepest(hand.values, c.corridor)); sel = ""; if (solves()) { const w = { ...c, shape: Shape.write(S) }, best = CorePick.all(hand.values, { ...hand.inputs, concept: w })[0]; return Editor.keep(hand, best.c, `Plan shape: ${Editor.PLANS[p][0]}, ${Cores.SCHEMES[best.k][0].toLowerCase()}`); } return put("Plan shape: " + Editor.PLANS[p][0]); }
     if (d === "dormer" || d === "wing") { const q = Editor.added(d, c, now, walls); if (!q) return hand.say("There is no free wall for it"); sel = q.sel; return Editor.keep(hand, q.c, d === "wing" ? "Wing added" : "Dormer added"); }
     if (d.startsWith("spot-")) { const q = best[d.slice(5)]; return Editor.keep(hand, { ...c, shape: q.shape }, `Core moved to place ${+d.slice(5) + 1}: ${q.units} units`); }
     if (d === "bare") { S.dormers = []; return put("No dormers", { dormers: "none" }); }

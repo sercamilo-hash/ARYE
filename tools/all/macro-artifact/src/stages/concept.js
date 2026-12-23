@@ -25,7 +25,8 @@ function follows(v, s, own, b) {
   const soft = P.filter(p => !inC(p) || Math.min(p.b0, p.b1) < b.yb - 0.02).map(p => [p.x0, p.x1]);
   return { P, c0, c1, soft, LEAST, owner: x => own2[x > mid ? 1 : -1] };
 }
-function scheme(key, v, i) {
+function scheme(name, v, i) {
+  let key = name === "corner" ? "central" : name; // the corner core needs an inside corner; without one it is drawn as a central core
   const s = v.setbacks, { x0: X0, x1: X1, y0: Y0, y1: Y1 } = ArYe.site.core(v.boundary), LW = X1 - X0; // the rectangle this building can use
   // Width
   const zs = s.side || 0, two = i.side_at === "both", side = Math.max(zs, Math.min(i.side, two ? (LW - MIN_W) / 2 : LW - MIN_W - zs)), other = two ? side : zs;
@@ -51,16 +52,17 @@ function scheme(key, v, i) {
   // A lot that is not a rectangle can go on behind the bar: each wing reaches as far as the lot does at its place.
   const odd = ArYe.site.area(v.boundary.ring) < (Math.max(...v.boundary.ring.map(p => p[0])) - Math.min(...v.boundary.ring.map(p => p[0]))) * (Math.max(...v.boundary.ring.map(p => p[1])) - Math.min(...v.boundary.ring.map(p => p[1]))) * 0.9995, yb0 = y0 + depth, land = odd ? Outline.land(v.boundary, yb0, s, v.max_height > 75) : [{ x0: X0, x1: X1, l0: Y1, l1: Y1, yard: Y1 - yb0 - room + depth, stop: null, open: 0, mid: 0, street: "" }];
   const go = (q, k) => Outline.least(land, x0 + q.x, q.w, k) - yb0,  reach = Math.max(room - depth, ...land.filter(p => p.x1 - p.x0 >= 24).map(p => Math.max(p.l0, p.l1) - p.yard - yb0)); let wings = reach < 12 ? [] : Shape.row(own.wings, W, 12, 24).filter(q => go(q, "hi") >= 12).filter(q => !F || (x0 + q.x > X0 - 0.01 && x0 + q.x + q.w < X1 + 0.01)), crowded = false; const walls = F ? F.soft.map(([a, b]) => ({ x: a - x0, w: b - a })) : [];
+  // tail = the space beside the end stair. It has a window, so the last unit of the wing takes it.
   // Wings: which sides see enough open space, the corridor, the strips for units, and the inside corners, which have no windows.
   const layWings = () => {
     wings = wings.map((q, n) => ({ x: q.x, w: q.w, d: Math.min(q.d, go(q, "hi") - (odd ? 0.05 : 0)), n }));
     const sideStreet = e => ArYe.site.fronts(v.boundary).some(q => q.side === e);
   wings.forEach((q, n) => {
-    q.corner = undefined; q.core = undefined; q.id = "AB CDEFGH".replace(" ", "")[n]; const by = (x, dir) => odd ? Outline.beside(v.boundary.ring, x, dir, yb0, yb0 + q.d) : 1e9, west = Math.min(n ? q.x - wings[n - 1].x - wings[n - 1].w : odd ? 1e9 : q.x + x0 - X0, by(x0 + q.x, -1)), east = Math.min(n < wings.length - 1 ? wings[n + 1].x - q.x - q.w : odd ? 1e9 : X1 - x0 - q.x - q.w, by(x0 + q.x + q.w, 1)), seeW = west >= Shape.SEE - 0.01 || (!n && sideStreet("W")), seeE = east >= Shape.SEE - 0.01 || (n === wings.length - 1 && sideStreet("E"));
+    q.corner = q.core = q.tail = undefined; q.id = "AB CDEFGH".replace(" ", "")[n]; const by = (x, dir) => odd ? Outline.beside(v.boundary.ring, x, dir, yb0, yb0 + q.d) : 1e9, west = Math.min(n ? q.x - wings[n - 1].x - wings[n - 1].w : odd ? 1e9 : q.x + x0 - X0, by(x0 + q.x, -1)), east = Math.min(n < wings.length - 1 ? wings[n + 1].x - q.x - q.w : odd ? 1e9 : X1 - x0 - q.x - q.w, by(x0 + q.x + q.w, 1)), seeW = west >= Shape.SEE - 0.01 || (!n && sideStreet("W")), seeE = east >= Shape.SEE - 0.01 || (n === wings.length - 1 && sideStreet("E"));
     q.west = west; q.east = east; q.blind = !seeW && !seeE; q.sides = q.w >= Shape.BOTH && (seeW === seeE || q.w > 52) ? "WE" : seeE || !seeW ? "E" : "W"; if (q.sides === "WE" && seeW !== seeE) q.half = seeW ? "east" : "west";
     q.ya = ny; q.yb = y0 + depth; q.yc = q.yb + q.d; const cw = i.corridor, sw = q.sides === "WE" ? (q.w - cw) / 2 : q.w - cw, cx = x0 + q.x + (q.sides.includes("W") ? sw : 0); q.cx = cx; q.sw = sw; q.stair = q.d > 40 ? Z.stair.w : 0;
     q.corridor = { x: R3(cx), y: R3(ny), w: R3(cw), d: R3(q.yc - ny) };
-    q.strips = []; for (const e of q.sides) { const free = e === "W" ? q.x < 0.01 && seeW : q.x + q.w > W - 0.01 && seeE, start = free ? ny : q.yb, cut = q.stair && e === (q.half ? (q.half === "west" ? "W" : "E") : q.sides[0]) ? q.stair : 0, len = q.yc - cut - start, wide = e === "W" ? x0 + q.x : cx + cw; if (len > 0.1) q.strips.push({ id: q.id + e, x: R3(wide), y: R3(start), w: R3(sw), d: R3(len), facade: e, turn: true, end: !cut }); if (!free) q.corner = [...(q.corner || []), { id: "corner-" + q.id + e, name: "Inside corner", x: R3(wide), y: R3(ny), w: R3(sw), d: R3(sd) }]; if (cut) { const w = Math.min(sw, Z.stair.d), x = e === "W" ? cx - w : wide, b = { x: R3(x), y: R3(q.yc - cut), w: R3(w), d: R3(cut) }; q.core = { id: "core-wing-" + q.id, ...b, stairs: 1, lifts: 0, wing: q.id, stair: b }; if (sw - w > 0.05) q.corner = [...(q.corner || []), { id: "behind-" + q.id, name: "Storage", x: R3(e === "W" ? wide : wide + w), y: b.y, w: R3(sw - w), d: b.d }]; } }
+    q.strips = []; for (const e of q.sides) { const free = e === "W" ? q.x < 0.01 && seeW : q.x + q.w > W - 0.01 && seeE, start = free ? ny : q.yb, cut = q.stair && e === (q.half ? (q.half === "west" ? "W" : "E") : q.sides[0]) ? q.stair : 0, len = q.yc - cut - start, wide = e === "W" ? x0 + q.x : cx + cw; if (len > 0.1) q.strips.push({ id: q.id + e, x: R3(wide), y: R3(start), w: R3(sw), d: R3(len), facade: e, turn: true, end: !cut }); if (!free) q.corner = [...(q.corner || []), { id: "corner-" + q.id + e, name: "Inside corner", x: R3(wide), y: R3(ny), w: R3(sw), d: R3(sd) }]; if (cut) { const w = Math.min(sw, Z.stair.d), x = e === "W" ? cx - w : wide, b = { x: R3(x), y: R3(q.yc - cut), w: R3(w), d: R3(cut) }; q.core = { id: "core-wing-" + q.id, ...b, stairs: 1, lifts: 0, wing: q.id, stair: b }; q.tail = sw - w > 0.05 ? { id: "tail-" + q.id, turn: true, strip: q.id + e, x: b.y, w: b.d, zones: [{ x: b.y, w: b.d, y: R3(e === "W" ? wide : wide + w), d: R3(sw - w) }] } : null; } }
   });
   };
   // Where a wing meets the bar there is no light, so elevators, their rooms and the stair of that end go there first.
@@ -72,7 +74,28 @@ function scheme(key, v, i) {
         if (own.cores[c] === undefined) for (const z of dark) { if (!lift && (a > z.wing.x + z.wing.w - 0.01 || a + w < z.wing.x + 0.01)) continue; const g = free.find(q => q[0] <= z.m + 0.01 && q[1] >= z.n - 0.01 || q[0] >= z.m - 0.01 && q[1] <= z.n + 0.01 || q[0] < z.n - w && q[1] > z.m + w); if (!g) continue; const lo = Math.max(g[0], z.m - l - (lift ? 3 : 0)), hi = Math.min(g[1] - full, z.n - w - l + (lift ? 3 : 0)); if (hi < lo - 0.001) continue; const x = Math.max(lo, Math.min(want, hi)); if (!hit || Math.abs(x - want) < Math.abs(hit.x - want)) hit = { x, m: g[0], n: g[1] }; }
         if (!hit) for (const [m, n] of free) if (n - m >= full - 0.001) { const x = Math.max(m, Math.min(want, n - full)); if (!hit || Math.abs(x - want) < Math.abs(hit.x - want)) hit = { x, m, n }; } if (!hit) { ok = false; break; } P[c] = hit.x + l; free = free.flatMap(q => q[0] === hit.m ? [[hit.m, hit.x], [hit.x + full, hit.n]].filter(z => z[1] - z[0] > 0.01) : [q]); }
       if (ok) return L.map(q => [q[0], P[q[0]], ...q.slice(2)]); if (!wings.length) return L; wings = wings.slice(0, -1); crowded = true; } };
-  const C = settle({
+  // Corner core: the pieces fill the dark corner between the bar and a wing, which has two corridors to open to. Elevators face the
+  // corridor of the bar, the stair and one room face the corridor of the wing, and the unit of the rear strip takes the rest.
+  const packed = name === "corner" ? pack() : null;
+  function pack() {
+    if (!wings.length) return null; layWings();
+    const B = Z.bank(1).d, deepS = Z.stair.d, wideS = Z.stair.w, spots = wings.flatMap(q => (q.corner || []).filter(z => z.id.startsWith("corner")).map(z => ({ ...z, q, e: z.id.at(-1) }))).filter(z => z.w >= deepS && z.d >= B + wideS).sort((a, b) => a.x - b.x); if (!spots.length) return null;
+    const split = spots.length > 1 && i.lifts > 1, has = z => split ? z === spots[0] || z === spots.at(-1) : z === spots[0], num = split ? n1 : i.lifts, bw = Z.bank(num).w; if (bw > spots[0].w) return null;
+    const cores = [], rooms = [], bays = [];
+    spots.forEach((z, n) => { const W = z.e === "W", at = (u, w) => W ? z.x + z.w - u - w : z.x + u, box = (u, y, w, d) => ({ x: R3(at(u, w)), y: R3(z.y + y), w: R3(w), d: R3(d) }), tag = spots.length > 1 ? "-" + (n + 1) : "", room = (id, name, u, y, w, d) => rooms.push({ id: id + tag, name, ...box(u, y, w, d) }), piece = (id, o, b) => cores.push({ id: "core-" + id, ...b, ...o, corner: z.q.id, [o.lifts ? "lift" : "stair"]: b });
+      const lift = has(z), first = lift ? bw : 0, row = Math.max(deepS, first), left = z.w - row; // u runs from the corridor of the wing, y from the corridor of the bar
+      if (lift) piece("C" + (split ? n ? "E" : "W" : ""), { stairs: 0, lifts: num }, box(0, 0, first, B));
+      const y1 = lift ? B : 0, rest = z.d - y1 - wideS; piece("S" + (n + 1), { stairs: 1, lifts: 0 }, box(0, y1, deepS, wideS));
+      if (rest > 0.05) rooms.push({ id: (rest < 4 ? "shaft" : "service") + tag, name: rest < 4 ? "Pipe shaft" : "Trash and electrical", ...box(0, y1 + wideS, deepS, rest) });
+      const base = lift ? z.w - first : 0; if (base > 0.05) { if (base > 11) { room("electrical", "Electrical room", first, 0, base - 8, B); room("trash", "Trash room", z.w - 8, 0, 8, B); } else room("electrical", base < 4 ? "Pipe shaft" : "Electrical room", first, 0, base, B); }
+      if (z.w - deepS > 0.05) bays.push({ ...box(deepS, y1, z.w - deepS, z.d - y1), dark: true });
+      z.q.corner = z.q.corner.filter(q => q.id !== z.id); });
+    // A stair at each end of the bar that is more than the longest dead end away from the corner stairs.
+    const S = () => cores.filter(c => c.stairs), ends = [["W", x0 + a0, 1, () => S().map(c => c.x)], ["E", x0 + a1, -1, () => S().map(c => c.x + c.w)]];
+    for (const [e, end, dir, near] of ends) { const wing = wings.find(q => dir > 0 ? x0 + q.x < end + 0.1 : x0 + q.x + q.w > end - 0.1); if (wing || Math.min(...near().map(x => Math.abs(x - end))) <= Cores.DEAD && S().length > 1) continue; const lim2 = dir > 0 ? Math.min(...wings.map(q => x0 + q.x)) : Math.max(...wings.map(q => x0 + q.x + q.w)), want = own.cores[e] !== undefined ? x0 + own.cores[e] : dir > 0 ? end : end - wideS, x = dir > 0 ? Math.max(end, Math.min(want, lim2 - wideS)) : Math.min(end - wideS, Math.max(want, lim2)); if (dir > 0 ? lim2 - end < wideS : end - lim2 < wideS) continue; const b = { x: R3(x), y: R3(ny), w: wideS, d: R3(Math.min(sd, Z.stair.d)) }; cores.push({ id: "core-" + e, ...b, stairs: 1, lifts: 0, stair: b }); }
+    return S().length + wings.filter(q => q.core).length > 1 ? { cores: cores.sort((a, b) => a.x - b.x), rooms, bays } : null;
+  }
+  const C = packed ? packed.cores : settle({
     central: [["W", a0 + e, st, 1, 0], ["C", a0 + (Wi - li) / 2, li, 0, i.lifts], ["E", a1 - e - st, st, 1, 0]],
     ends: [["W", a0, st, 1, 0], ["LW", a0 + st, li, 0, n1], ["LE", a1 - st - li, li, 0, n1], ["E", a1 - st, st, 1, 0]],
     offset: [["W", a0 + e, st, 1, 0], ["C", a0 + e + st, li, 0, i.lifts], ["E", a1 - e - st, st, 1, 0]],
@@ -82,17 +105,19 @@ function scheme(key, v, i) {
     if (stairs) c.stair = bay; if (lifts) c.lift = bay; return c;
   });
   // Trash and electrical rooms next to the elevators, on every floor.
-  const mk = (id, name, x, w) => ({ id, name, x: R3(x), y: R3(ny), w: R3(w), d: R3(Math.min(sd, Z.bank(1).d)) }), LL = C.filter(c => c.lifts), L0 = LL[0], rooms = sv < 0.5 ? [] : {
+  const mk = (id, name, x, w) => ({ id, name, x: R3(x), y: R3(ny), w: R3(w), d: R3(Math.min(sd, Z.bank(1).d)) }), LL = C.filter(c => c.lifts), L0 = LL[0], rooms = packed ? packed.rooms : sv < 0.5 ? [] : {
     central: () => [mk("trash", "Trash room", L0.x - sv, sv), mk("electrical", "Electrical room", L0.x + L0.w, sv)],
     ends: () => [mk("service-W", "Trash and electrical", L0.x + L0.w, sv), mk("service-E", "Trash and electrical", LL[1].x - sv, sv)],
     offset: () => [mk("service-W", "Trash and electrical", L0.x + L0.w, sv)], scissor: () => [mk("service-W", "Trash and electrical", L0.x + L0.w, sv)]
   }[key]();
   // Floor space between a core piece and the rear wall. It has windows, so in Blocking the unit beside the core takes it as a room.
   const shade = wings.map(q => [x0 + q.x, x0 + q.x + q.w]), parts = c => { const X = [c.x, ...shade.flat().filter(x => x > c.x + 0.05 && x < c.x + c.w - 0.05), c.x + c.w].sort((a, b) => a - b); return X.slice(1).map((x, n) => ({ ...c, x: R3(X[n]), w: R3(x - X[n]), dark: shade.some(([a, b]) => (X[n] + x) / 2 > a && (X[n] + x) / 2 < b) })); };
-  for (const q of wings) { const K = [...C, ...rooms].flatMap(parts).filter(c => c.dark && c.x > x0 + q.x - 0.01 && c.x + c.w < x0 + q.x + q.w + 0.01).sort((a, b) => a.x - b.x), out = []; if (!K.length) continue;
+  if (!packed) for (const q of wings) { const K = [...C, ...rooms].flatMap(parts).filter(c => c.dark && c.x > x0 + q.x - 0.01 && c.x + c.w < x0 + q.x + q.w + 0.01).sort((a, b) => a.x - b.x), out = []; if (!K.length) continue;
     for (const z of q.corner || []) { const on = z.id.startsWith("corner") ? K.filter(c => c.x > z.x - 0.01 && c.x < z.x + z.w - 0.01) : []; if (!on.length) { out.push(z); continue; } let at = z.x, n = 0; for (const c of [...on, { x: z.x + z.w, w: 0 }]) { if (c.x - at > 0.1) out.push({ ...z, id: z.id + (n++ || ""), x: R3(at), w: R3(c.x - at) }); at = c.x + c.w; } let l = null; for (const c of on) { const d = R3(sd - c.d); if (d < 0.05) continue; if (l && Math.abs(l.x + l.w - c.x) < 0.02 && l.d === d) l.w = R3(c.x + c.w - l.x); else out.push(l = { id: "inside-" + z.id.slice(7) + (n++ || ""), name: "Storage", x: c.x, y: R3(ny + c.d), w: c.w, d }); } }
     q.corner = out; }
   const backs = []; for (const c of [...C, ...rooms].flatMap(parts).filter(c => !c.dark).sort((p, q) => p.x - q.x)) { const d = R3(sd - c.d); if (d < 0.05) continue; const z = { x: c.x, y: R3(ny + c.d), w: c.w, d }, l = backs.at(-1); if (l && Math.abs(l.x + l.w - z.x) < 0.02) { l.w = R3(z.x + z.w - l.x); l.zones.push(z); } else backs.push({ id: "back-" + (backs.length + 1), x: z.x, w: z.w, zones: [z] }); }
+  if (packed) for (const z of packed.bays) backs.push({ id: "back-" + (backs.length + 1), x: z.x, w: z.w, zones: [z] });
+  for (const q of wings) if (q.tail) backs.push(q.tail);
   // Space left for units
   // Wings go back from the bar. A wing takes the rear strip in front of it, and needs 20 ft of open space to give units light (ZR 23-372).
   const north = []; let a = x0; const names = Array.from({ length: 16 }, (_, n) => "N" + (n + 1));
@@ -153,11 +178,11 @@ function scheme(key, v, i) {
     ["meters", "Meters and mechanical", i.meters]], zy = plates[0].box.y0, zd = cy - zy;
   let short = 0; const front0 = F ? floorOf(split ? 0 : upCut).S.reduce((a, q) => !a || q.w > a.w ? q : a, null) : null;
   if (i.ground !== "both" && zd >= 8 && (!F || front0)) { const [gx, gW] = front0 ? [front0.x, front0.w] : [x0, W], cutZ = (x, w) => { if (!front0?.pieces) return {}; const J = Outline.join(Outline.clip(front0.pieces, x, x + w)); return !J.length || (Outline.plain(J) && Math.abs(J[0].a0 - zy) < 0.01) ? {} : { pieces: J }; };
-    const lw = Math.min(i.lobby, gW), lm = C.filter(c => c.lifts).map(c => c.lift.x + c.lift.w / 2), mid = key === "ends" ? gx + gW / 2 : lm[0], lx = Math.min(gx + gW - lw, Math.max(gx, mid - lw / 2)), put = (id, name, x, w) => w > 0.01 && zones.push({ id, name, x: R3(x), y: R3(zy), w: R3(w), d: R3(zd), ...cutZ(x, w), from: 1, to: 1 });
+    const lw = Math.min(i.lobby, gW), lm = C.filter(c => c.lifts).map(c => c.lift.x + c.lift.w / 2), mid = key === "ends" || lm.length > 1 ? gx + gW / 2 : lm[0], lx0 = Math.min(gx + gW - lw, Math.max(gx, mid - lw / 2)), put = (id, name, x, w) => w > 0.01 && zones.push({ id, name, x: R3(x), y: R3(zy), w: R3(w), d: R3(zd), ...cutZ(x, w), from: 1, to: 1 });
+    // Two rooms on each side; one that does not fit goes to the other side. When something is still missing the lobby slides up to 12 ft.
+    const share = lx => { const left = [lx - gx, gx + gW - lx - lw], side2 = [[], []]; let miss = 0; asked.forEach((q, n) => { const own = n < 2 ? 0 : 1, to = left[own] >= q[2] - 1e-6 || left[1 - own] < q[2] ? own : 1 - own; side2[to].push(q); miss += Math.max(0, q[2] - left[to]); left[to] -= Math.min(q[2], left[to]); }); return { lx, side2, miss }; };
+    let set = share(lx0); for (let m = 1; m <= 12 && set.miss > 0.01; m++) for (const x of [lx0 - m, lx0 + m]) { const q = share(Math.max(gx, Math.min(gx + gW - lw, x))); if (q.miss < set.miss - 0.01) set = q; } const { lx, side2 } = set;
     put("lobby", "Entrance and lobby", lx, lw);
-    // Two rooms on each side; one that does not fit goes to the other side.
-    const left = [lx - gx, gx + gW - lx - lw], side2 = [[], []];
-    asked.forEach((q, n) => { const own = n < 2 ? 0 : 1, to = left[own] >= q[2] - 1e-6 || left[1 - own] < q[2] ? own : 1 - own; side2[to].push(q); left[to] -= Math.min(q[2], left[to]); });
     for (const [dir, list, id] of [[-1, side2[0], "common-W"], [1, side2[1], "common-E"]]) {
       let room2 = dir < 0 ? lx - gx : gx + gW - lx - lw, at = dir < 0 ? lx : lx + lw;
       const go = (id, name, w) => { put(id, name, dir < 0 ? at - w : at, w); at += dir * w; room2 -= w; };
@@ -173,15 +198,15 @@ function scheme(key, v, i) {
   const dead = Math.max(0, Math.min(...S2.map(c => c.x)) - cx0, cx0 + cW - Math.max(...S2.map(c => c.x + c.w)));
   // Windows at the ends. A window a room needs by law wants 20 ft to the lot line (ZR 23-372) or a street; any gap lights the corridor.
   const onStreet = n => ArYe.site.fronts(v.boundary).some(q => q.side === (n === 3 ? "W" : "E")), gapW = Math.max(0, x0 - X0), gapE = Math.max(0, X1 - x0 - W), ends2 = least => [...(gapW > least || onStreet(3) ? ["W"] : []), ...(gapE > least || onStreet(1) ? ["E"] : [])], open = ends2(Shape.SEE - 0.01), lit = ends2(0.5), slim = [gapW, gapE].filter(g => g > 0.5).map(R3);
-  const behind = backs.reduce((t, b) => t + b.zones.reduce((a, q) => a + (q.d >= 9 ? q.w * q.d : 0), 0), 0), useful = S => (S.some(q => q.facade === "N") ? behind : 0) + S.reduce((t, q) => t + ((q.turn ? q.d : q.w) > 6 ? q.w * q.d : 0), 0), atEnd = e => C.some(c => e === "W" ? c.x - x0 < 1 : x0 + W - c.x - c.w < 1), fl = p => p.to - p.from + 1;
+  const behind = backs.filter(b => !b.turn).reduce((t, b) => t + b.zones.reduce((a, q) => a + (q.d >= 9 ? q.w * q.d : 0), 0), 0), useful = S => (S.some(q => q.facade === "N") ? behind : 0) + S.reduce((t, q) => t + ((q.turn ? q.d : q.w) > 6 ? q.w * q.d : 0), 0), atEnd = e => C.some(c => e === "W" ? c.x - x0 < 1 : x0 + W - c.x - c.w < 1), fl = p => p.to - p.from + 1;
   const facts = {
     unitShare: useful(all) / base * 100, whole: plates.reduce((t, p) => t + useful(p.strips) * fl(p), 0) / plates.reduce((t, p) => t + p.gross * fl(p), 0) * 100, lost: [...C, ...rooms].reduce((t, c) => t + c.w * c.d, 0), scale: k, tall: isTower(), lid, towerTop: split && n > split ? (n - split) * v.floor_heights.typical : 0, tops: plates.map(p => ({ from: p.from, to: p.to, gross: p.gross, z1: p.z1 })), short, gapW, gapE,
     clear: n > split && upCut > 0 ? Math.max(0, Math.min(i.corridor, ny - (y0 + upCut + EXT))) : i.corridor, lift: far(lifts), dead,
     slim, apart: Math.max(...stairs) - Math.min(...stairs), third: Math.hypot(W, depth) / 3, corners: open.reduce((t, e) => t + (atEnd(e) ? 1 : 2), 0),
-    floors: n, height: z, gross, wings: wings.map(q => ({ id: q.id, x: q.x, w: q.w, d: q.d, west: q.west, east: q.east, half: q.half, blind: q.blind, stair: q.stair })), dormers: dorms.map(q => ({ ...q, top: Math.min(n, split + lastOf(q)) })), dormerRule: Shape.dormers(plates, W, split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0), split, x0, y0, X0, X1, Y0, Y1, asked: own, reach, crowded, land: land.map(p => ({ ...p, x0: R3(p.x0 - x0), x1: R3(p.x1 - x0), l0: R3(p.l0 - yb0), l1: R3(p.l1 - yb0), stop: p.stop === null ? null : R3(p.stop - yb0), mid: p.mid ? R3(p.mid - yb0) : 0 })), wall: split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0, side, room, W, depth, front, auto, past: own.past, follows: !!F, can: Outline.can(v.boundary, s, { X0, X1, Y0, Y1 }), soft: F ? F.soft : [], sd, fd, more, up: upCut, cutW, cutE, single, limit, counted, zfa: gross * counted / 100, other, rear: R3(Math.min(Y1 - y0 - depth, ...wings.flatMap(q => { const L = land.filter(p => !p.street && p.x1 > x0 + q.x + 0.05 && p.x0 < x0 + q.x + q.w - 0.05); return L.length ? [Outline.least(land.filter(p => !p.street || p.open >= 0), x0 + q.x, q.w, "line") - q.yc] : []; }))), odd
+    floors: n, height: z, gross, wings: wings.map(q => ({ id: q.id, x: q.x, w: q.w, d: q.d, west: q.west, east: q.east, half: q.half, blind: q.blind, stair: q.stair })), dormers: dorms.map(q => ({ ...q, top: Math.min(n, split + lastOf(q)) })), dormerRule: Shape.dormers(plates, W, split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0), split, x0, y0, X0, X1, Y0, Y1, asked: own, reach, crowded, packed: !!packed, land: land.map(p => ({ ...p, x0: R3(p.x0 - x0), x1: R3(p.x1 - x0), l0: R3(p.l0 - yb0), l1: R3(p.l1 - yb0), stop: p.stop === null ? null : R3(p.stop - yb0), mid: p.mid ? R3(p.mid - yb0) : 0 })), wall: split ? v.floor_heights.ground + (split - 1) * v.floor_heights.typical : 0, side, room, W, depth, front, auto, past: own.past, follows: !!F, can: Outline.can(v.boundary, s, { X0, X1, Y0, Y1 }), soft: F ? F.soft : [], sd, fd, more, up: upCut, cutW, cutE, single, limit, counted, zfa: gross * counted / 100, other, rear: R3(Math.min(Y1 - y0 - depth, ...wings.flatMap(q => { const L = land.filter(p => !p.street && p.x1 > x0 + q.x + 0.05 && p.x0 < x0 + q.x + q.w - 0.05); return L.length ? [Outline.least(land.filter(p => !p.street || p.open >= 0), x0 + q.x, q.w, "line") - q.yc] : []; }))), odd
   };
   return {
-    key, facts, cores: [...C, ...wings.map(q => q.core).filter(Boolean)], first_volume: [...(split ? [{ from: 1, to: split, ring, counted }] : []), ...(split ? plates.filter(p => p.from > split) : plates).map(p => ({ from: p.from, to: p.to, ring: p.ring, ...(p.plain ? { plain: p.plain, bumps: p.bumps } : {}), counted }))].map(q => F ? { ...q, follows: own.past } : q).map(q => odd ? { ...q, rear: facts.rear } : q),
+    key: name, facts, cores: [...C, ...wings.map(q => q.core).filter(Boolean)], first_volume: [...(split ? [{ from: 1, to: split, ring, counted }] : []), ...(split ? plates.filter(p => p.from > split) : plates).map(p => ({ from: p.from, to: p.to, ring: p.ring, ...(p.plain ? { plain: p.plain, bumps: p.bumps } : {}), counted }))].map(q => F ? { ...q, follows: own.past } : q).map(q => odd ? { ...q, rear: facts.rear } : q),
     footprint: { ring, box: box(y0), wings: wings.map(q => ({ id: q.id, corridor: q.corridor, box: { x0: R3(x0 + q.x), x1: R3(x0 + q.x + q.w), y0: R3(q.yb), y1: R3(q.yc) } })), corridor: { x: R3(cx0), y: R3(cy), w: R3(cW), d: R3(i.corridor) }, backs, strips: all, plates, open, lit, slim, rooms: [...[...rooms, ...wings.flatMap(q => q.corner || [])].map(q => ({ ...q, from: 1, to: n })), ...zones] }
   };
 }
@@ -210,7 +235,7 @@ ArYe.stage("concept", {
     meters: { label: "Meters and mechanical, width", unit: "ft", type: "number", min: 0, max: 60, step: 1, value: 24, show: i => i.ground !== "both" }
   },
   compute(v, i) {
-    const options = Object.keys(SCHEMES).map(k => scheme(k, v, i)), o = options.find(q => q.key === i.scheme);
+    const options = Object.keys(SCHEMES).map(k => scheme(k, v, i)).filter(q => q.key !== "corner" || q.facts.packed || i.scheme === "corner"), o = options.find(q => q.key === i.scheme);
     return { footprint: o.footprint, cores: o.cores, first_volume: o.first_volume, options, checks: this.verify(o, v, i) };
   },
   one: scheme,
@@ -261,6 +286,7 @@ ArYe.stage("concept", {
     if (upper) add("Corridor width on the upper floors", ft(f.clear) + " clear", ft(i.corridor) + ", as asked for", f.clear >= i.corridor - 0.01, "Measured behind a 1 ft front wall. The upper setback reaches the corridor: make the building deeper, move the street wall back or review the setback");
     if (f.short === null) add("Entrance from the street", i.ground === "both" ? "None: units take the whole street side" : "None: no depth left for it", "An entrance and lobby", false, "Change the ground floor");
     else add("Ground floor rooms fit", f.short > 0.01 ? ft(f.short) + " of front missing" : "All placed", "All placed", f.short < 0.01, "Widths are office assumptions, to verify");
+    if (o.key === "corner" && !f.packed) add("Corner core", "This plan has no inside corner for it: drawn as a central core", "An L, T or U plan", false, "Choose another type of core or add a wing");
     { const Z = Cores.SIZE, S = i.scheme === "scissor" || o.key === "scissor" ? Z.scissor : Z.stair, b = Z.bank(i.lifts), deep = Math.max(S.d, b.d); add("Core at its real size", f.scale < 0.999 ? "The building is too narrow: drawn at " + U.n(f.scale * 100) + "%" : f.sd < deep - 0.01 ? "The strip beside the corridor is " + ft(f.sd) + " deep" : "Stair " + S.w + " x " + S.d + " ft, " + i.lifts + " elevator" + (i.lifts > 1 ? "s " : " ") + b.w + " x " + b.d + " ft", S.w + " x " + S.d + " and " + b.w + " x " + b.d + " ft, with walls", f.scale >= 0.999 && f.sd >= deep - 0.01, Cores.SOURCE); }
     return checks;
   },
@@ -282,7 +308,7 @@ ArYe.stage("concept", {
       const box = (q, fill, x = "") => `<rect x="${X(q.x)}" y="${Y(q.y + q.d)}" width="${R2(q.w * s)}" height="${R2(q.d * s)}" fill="${fill}" ${x}/>`, tx = (x, y, t, o2 = "") => `<text x="${R2(x)}" y="${R2(y)}" font-size="14" text-anchor="middle" ${o2}>${U.esc(t)}</text>`;
       const f = o.footprint, c = f.corridor, b = { x: f.box.x0, y: f.box.y0, w: f.box.x1 - f.box.x0, d: f.box.y1 - f.box.y0 }, last = o.first_volume[o.first_volume.length - 1], uy = (last.plain || last.ring)[0][1], ru = Y1 - (v.setbacks.rear || 0);
       let g = `<rect x="${X(X0)}" y="${Y(Y1)}" width="${R2((X1 - X0) * s)}" height="${R2((Y1 - Y0) * s)}" fill="var(--fill)"/><polygon points="${A.map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="1" stroke-dasharray="${big ? "10 4 2 4" : "5 3"}"/>`;
-      g += [...f.strips, ...f.backs.flatMap(b => b.zones), ...f.rooms.filter(q => q.to > 1)].map(q => box(q, q.name ? "var(--mass2)" : "var(--mass1)", 'stroke="var(--ink)" stroke-width="1"')).join("") + [c, ...f.wings.map(q => q.corridor)].map(q => box(q, "var(--bg)", 'stroke="var(--ink)" stroke-width="1"')).join("") + o.cores.map(q => box(q, "var(--core)")).join("") + `<polygon points="${f.ring.map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="${big ? 3 : 2}"/>`;
+      g += [...f.strips, ...f.backs.flatMap(b => b.turn ? b.zones.map(z => ({ x: z.y, y: z.x, w: z.d, d: z.w })) : b.zones), ...f.rooms.filter(q => q.to > 1)].map(q => box(q, q.name ? "var(--mass2)" : "var(--mass1)", 'stroke="var(--ink)" stroke-width="1"')).join("") + [c, ...f.wings.map(q => q.corridor)].map(q => box(q, "var(--bg)", 'stroke="var(--ink)" stroke-width="1"')).join("") + o.cores.map(q => box(q, "var(--core)")).join("") + `<polygon points="${f.ring.map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="${big ? 3 : 2}"/>`;
       if (uy > b.y + 0.1) g += `<path d="M${X(b.x)} ${Y(uy)}H${X(b.x + b.w)}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
       if (big) {
         if (v.setbacks.rear) g += `<path d="M${X(X0)} ${Y(ru)}H${X(X1)}" stroke="var(--soft)" stroke-dasharray="3 4"/>`;
@@ -296,11 +322,9 @@ ArYe.stage("concept", {
       }
       return `<svg viewBox="0 0 ${Wd} ${R2(H)}" role="img" aria-label="${SCHEMES[o.key][0]} plan" style="width:100%;${big ? "min-width:800px" : ""}">${g}</svg>`;
     };
-    const cur = out.options.find(o => o.key === i.scheme), rows = [["For units on a typical floor, before walls", f => U.n(f.unitShare) + "%"], ["For units in the whole building, before walls", f => U.n(f.whole) + "%"], ["Longest walk to an elevator", f => ft(f.lift)], ["Longest dead end", f => ft(f.dead)], ["Core and service rooms on each floor", f => U.n(f.lost) + " sf"], ["Unit corners with windows on two sides", f => f.corners + " of 4"]];
-    el.innerHTML = `<details data-more="concept-cores"><summary>Compare the ${out.options.length} cores on this building</summary><div class="cards">` + out.options.map(o => { const on = o === cur; return `<div class="card${on ? " on" : ""}"><h3>${SCHEMES[o.key][0]}</h3>${plan(o)}<p class="grow">${SCHEMES[o.key][1]}</p><table>${rows.map(([n, g]) => `<tr><td>${n}</td><td>${g(o.facts)}</td></tr>`).join("")}</table><button class="btn${on ? " main" : ""}" data-scheme="${o.key}" aria-pressed="${on}">${on ? "Selected" : "Choose"}</button></div>`; }).join("") + `</div></details>
-      <h3 class="sub">${SCHEMES[cur.key][0]} on the lot</h3><div class="scroll" tabindex="0" role="group" aria-label="Plan, scrolls sideways on small screens">${plan(cur, 1)}</div>
+    const cur = out.options.find(o => o.key === i.scheme);
+    el.innerHTML = `<h3 class="sub">${SCHEMES[cur.key][0]} on the lot</h3><div class="scroll" tabindex="0" role="group" aria-label="Plan, scrolls sideways on small screens">${plan(cur, 1)}</div>
       <p class="note">${cur.facts.floors} floors, ${ft(cur.facts.height)} tall, ${U.n(cur.facts.gross)} sf gross (feasibility estimated ${U.n(v.floor_estimate, 1)} floors). ${out.first_volume.length > 1 ? `Floors ${out.first_volume[1].from} to ${out.first_volume[1].to} step back from the street${cur.facts.single ? ", with units only at the rear" : ""}.` : "No floor needs the upper setback."} ${out.footprint.lit.length ? "The corridor ends in a window at the open side." : "Side walls are on the lot line, so the corridor has no windows."}</p>`;
-    if (ctx.values?.unit_mix && ctx.setIn) Paths.mount(el, ctx);
-    el.querySelectorAll("[data-scheme]").forEach(b => b.onclick = () => ctx.set("scheme", b.dataset.scheme));
+    if (ctx.values?.unit_mix && ctx.setIn) { Paths.mount(el, ctx); CorePick.mount(el, ctx); }
   }
 });

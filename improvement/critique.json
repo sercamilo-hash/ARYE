@@ -886,8 +886,8 @@
   "where": "Play all stages",
   "what": "It showed only the building that was open.",
   "change": "Choose one building or all together. Asked by the office.",
-  "state": "proposed",
-  "why": "Next change."
+  "state": "done",
+  "why": "Done: Together, or each building by its number, with one short project card."
  },
  {
   "id": "C90",
@@ -896,7 +896,7 @@
   "where": "Concept",
   "what": "Cores in L and U plans can leave floor space that no unit uses.",
   "change": "Choose the type of core and see the arrangements that waste least. Asked by the office.",
-  "state": "proposed",
-  "why": "Next change."
+  "state": "done",
+  "why": "Done: corner core, type of core beside the model, and the cores compared by floor area lost. Its service room sizes are to verify."
  }
 ]
