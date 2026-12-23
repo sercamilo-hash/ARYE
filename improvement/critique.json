@@ -898,5 +898,35 @@
   "change": "Choose the type of core and see the arrangements that waste least. Asked by the office.",
   "state": "done",
   "why": "Done: corner core, type of core beside the model, and the cores compared by floor area lost. Its service room sizes are to verify."
+ },
+ {
+  "id": "C91",
+  "round": 14,
+  "critic": "comparison",
+  "where": "Zoning analysis",
+  "what": "The height of an eligible site was missing, so a large lot got the ordinary height.",
+  "change": "Read ZR 23-434 with its lot coverage, ZR 23-362. A person can turn it off.",
+  "state": "done",
+  "why": "Done: used when the lot has 20,000 sf or more. Projects saved before keep their height until someone turns it on."
+ },
+ {
+  "id": "C92",
+  "round": 14,
+  "critic": "comparison",
+  "where": "Zoning lot",
+  "what": "The floor area of an existing building was guessed from its outline and height, far from the city record.",
+  "change": "Bring the building area of the city record to the saved copy of the map.",
+  "state": "done",
+  "why": "Done for all lots of the city."
+ },
+ {
+  "id": "C93",
+  "round": 14,
+  "critic": "comparison",
+  "where": "Zoning analysis",
+  "what": "Nothing said that an overlay on part of the lot can limit where the floor area goes.",
+  "change": "Show the area outside the overlay and its limit, ZR 77-22, for the zoning attorney.",
+  "state": "done",
+  "why": "Done: a row that asks for review."
  }
 ]

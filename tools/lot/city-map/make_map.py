@@ -84,7 +84,7 @@ def lot_page(path):
         xs, ys = [p[0] for p in ring], [p[1] for p in ring]
         key = square((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
         out.append((key, int(a["BBL"]), (lambda s: (s[0], tidy(s[1])))(split_address(a["Address"])), tuple(a[k] for k in RECORD), round(a["LotArea"] or 0), a["NumFloors"] or 0, a["YearBuilt"] or 0, a["LandUse"] or "", pack(ring, corner(key)),
-                    (min(xs), min(ys), max(xs), max(ys)), a["Version"]))
+                    (min(xs), min(ys), max(xs), max(ys)), a["Version"], a.get("BldgArea") or 0, a.get("UnitsRes") or 0))
     return out
 
 
@@ -109,10 +109,10 @@ def main():
     number = lambda table, value: table.setdefault(value, len(table))
     with multiprocessing.Pool() as many:
         for page in many.imap(lot_page, sorted(source.glob("lots-*.json.gz")), 4):
-            for key, bbl, (house, street), record, size, floors, year, use, ring, box, version in page:
+            for key, bbl, (house, street), record, size, floors, year, use, ring, box, version, built_area, homes in page:
                 t = tiles[key]
                 where[bbl] = (key, len(t["lots"]))
-                t["lots"].append([bbl, house, number(t["names"], street), number(t["records"], record), size, floors, year, use, ring])
+                t["lots"].append([bbl, house, number(t["names"], street), number(t["records"], record), size, floors, year, use, ring, built_area, homes])
                 t["box"] = [min(t["box"][0], box[0]), min(t["box"][1], box[1]), max(t["box"][2], box[2]), max(t["box"][3], box[3])]
                 blocks[bbl // 10000].add(key)
                 if street:

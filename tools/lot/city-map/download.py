@@ -15,7 +15,7 @@ from pathlib import Path
 
 DCP = "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/"
 SOURCES = {
-    "lots": (DCP + "MAPPLUTO/FeatureServer/0", "BBL,Address,LotArea,NumFloors,NumBldgs,YearBuilt,LandUse,ZoneDist1,ZoneDist2,Overlay1,SPDist1,SPDist2,SplitZone,LtdHeight,LotType,ZoneMap,CD,EDesigNum,PFIRM15_FLAG,"
+    "lots": (DCP + "MAPPLUTO/FeatureServer/0", "BBL,Address,LotArea,BldgArea,UnitsRes,NumFloors,NumBldgs,YearBuilt,LandUse,ZoneDist1,ZoneDist2,Overlay1,SPDist1,SPDist2,SplitZone,LtdHeight,LotType,ZoneMap,CD,EDesigNum,PFIRM15_FLAG,"
              "MIHOption1,MIHOption2,MIHOption3,MIHOption4,TrnstZone,ResidFAR,AffResFAR,CommFAR,FacilFAR,ManuFAR,HistDist,Landmark,IrrLotCode,Version"),
     "streets": (DCP + "DCM_Street_Center_Line/FeatureServer/0", "Street_NM,Streetwidth,Borough"),
     "boroughs": (DCP + "NYC_Borough_Boundary/FeatureServer/0", "*"),

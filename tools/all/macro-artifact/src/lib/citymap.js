@@ -49,7 +49,7 @@ const CityMap = (() => {
     return t.lots || (t.lots = square1("lots", key).then(d => {
       const o = corner(key);
       t.streets = d.streets.map(([name, width, line]) => { const pts = unpack(line, o); return { name, width, pts, box: box(pts) }; });
-      t.list = d.lots.map(([bbl, house, name, rec, area, floors, year, use, ring], k) => { const r = unpack(ring, o); return { id: String(bbl), house, street: d.names[name], name: (house + " " + d.names[name]).trim() || `Block ${Math.floor(bbl / 1e4) % 1e5}, lot ${bbl % 1e4}`, record: Object.fromEntries(index.record.map((f, q) => [f, d.records[rec][q]])), area, floors, year, use, ring: r, box: box(r), key, k }; });
+      t.list = d.lots.map(([bbl, house, name, rec, area, floors, year, use, ring, built = 0, homes = 0], k) => { const r = unpack(ring, o); return { id: String(bbl), house, street: d.names[name], name: (house + " " + d.names[name]).trim() || `Block ${Math.floor(bbl / 1e4) % 1e5}, lot ${bbl % 1e4}`, record: { ...Object.fromEntries(index.record.map((f, q) => [f, d.records[rec][q]])), BldgArea: built, UnitsRes: homes }, area, floors, year, use, ring: r, box: box(r), key, k }; });
       return t.list;
     }).catch(e => { delete t.lots; throw e; }));
   }

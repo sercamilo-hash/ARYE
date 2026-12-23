@@ -20,6 +20,8 @@ const HEIGHT = {
   R10: { near: [60, 155, 215, 155, 235], far: [60, 125, 185, 155, 235] }, R10X: { near: [60, 155, 215, 155, 235], far: [60, 125, 185, 155, 235] }, R10A: { near: [125, 155, 215, 155, 235], far: [60, 125, 185, 155, 235] },
   R11: [60, 155, 255, 155, 325], R11A: { near: [125, 155, 255, 155, 325], far: [60, 155, 255, 155, 325] }, R12: [60, 155, 325, 155, 395]
 };
+// Eligible sites, 23-434 (35-632 in commercial districts): maximum height, only in districts without a letter suffix.
+const ELIGIBLE = { "R6-2": 95, R6: 125, "R6-1": 125, "R7-1": 155, "R7-2": 155, "R7-3": 185, R8: 215, R9: 285, "R9-1": 315, R10: 355, R11: 405, R12: 495 };
 const LOW = ["R3-2", "R4", "R4B", "R5", "R5B", "R5D"];
 Object.assign(FAR, { "R3-2": [.75, .75], R4: [1, 1], R4B: [1, 1], R5: [1.5, 1.5], R5B: [1.5, 1.5], R5D: [2, 2] }); // standard zoning lots; qualifying residential sites get more
 Object.assign(HEIGHT, { "R3-2": [0, 35, 35, 35, 35], R4: [0, 35, 35, 35, 35], R4B: [0, 25, 25, 25, 25], R5: [0, 35, 45, 35, 45], R5B: [0, 35, 35, 35, 35], R5D: [0, 45, 45, 45, 45] });
@@ -54,6 +56,13 @@ globalThis.ZR = {
     const a = program !== "Market", pick = t => Array.isArray(t) ? t : near ? (t.uap && program === "UAP" && !mih && t.uap) || t.near : t.far, f = pick(FAR[d]), h = pick(HEIGHT[d]);
     return { far: f[+a], min_base: h[0], base: h[a ? 3 : 1], height: h[a ? 4 : 2], standard: f[0], depends: !Array.isArray(FAR[d]) || !Array.isArray(HEIGHT[d]) };
   },
+  // The height of an eligible site and the lot coverage that comes with it (23-362). area = the whole zoning lot. null: the district has none.
+  eligible(d, area, near, program) {
+    if (!ELIGIBLE[d]) return null; const large = area >= 65340;
+    return { height: d === "R8" && near && program === "UAP" ? 255 : ELIGIBLE[d], qualifies: area >= 20000, large, cover: large ? 0.5 : area >= 30000 ? 0.65 : 0 };
+  },
+  // Coverage of the parts above 125 ft up to which 40 ft between buildings is enough, in %, 23-371.
+  high: area => area >= 20000 ? 40 : Math.max(41, Math.min(50, 50 - Math.ceil((area - 10500) / 1000))),
   parking: d => PARKING.find(p => p[0].test(d)),
   special: d => SPECIAL[d] || SPECIAL[String(d).split("-")[0]] || null,
   link: s => { const m = /^(\d+)(\d)-\d+/.exec(s); return m ? `${SITE}/article-${ROMAN[+m[1]]}/chapter-${m[2]}/${/^\d+-\d+/.exec(s)[0]}` : SITE; }, site: SITE

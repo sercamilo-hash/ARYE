@@ -34,6 +34,7 @@ A result may also return `hold: "reason"`: the stage can be approved, but it and
 | lot_area, far, max_height, target_area, unit_estimate, floor_estimate | number |
 | district, program | string; program is `"MIH"`, `"UAP"` or `"Market"` |
 | setbacks | `{front, rear, side, base_height, upper, floor_plate:{base, upper}}` (upper = extra front setback above base_height; floor_plate = largest floor the yards allow, sf, because Feasibility does not read the boundary). Also `zfa` (permitted, sf) and `sides`: `[{side:"S"\|"E"\|"N"\|"W", at, street, need, upper}]`, every side of a rectangular lot with its lot line, yard and upper setback, so Massing measures them all. Empty when the lot is not a rectangle |
+| setbacks.cover | Only on an eligible site. `{share, area, alone}`: lot coverage allowed (ZR 23-362), what is left of it for this building in sf, and whether it is the only new building. An eligible site (ZR 23-434) gains height and lowers this share; the choice is `zoning.eligible`: auto, yes or no. A project saved before the rule opens with "no" |
 | setbacks.tower | `{can, min, low, why, on, was, most}`: whether ZR 23-435 allows a tower here, its coverage limits, the reason in plain words, and the height without it. Show nothing about towers when `can` is false except `why` |
 | unit_sizes | `{studio:{min,max}, br1:{..}, br2:{..}, br3:{..}}` net sf |
 | min_frontage | `{studio, br1, br2, br3}` |
