@@ -28,7 +28,7 @@ const Paths = (() => {
     for (const g of [p => p.k, p => p.more > 0, p => p.dormer, p => p.tower, p => p.depth]) for (const x of new Set(order.map(g))) add(order.find(p => g(p) === x));
     const paths = [];
     for (const p of keep) for (const core of Object.keys(Cores.SCHEMES)) {
-      const c = { ...p.c, scheme: core }, o = Editor.run(p.v, c); if (core === "corner" && !o.f.packed) continue; const b = Flow.units(p.v, o, inputs.blocking); count++;
+      const c = { ...p.c, scheme: core }, o = Editor.run(p.v, c); if (core === "corner" && !o.f.packed || core === "split" && !o.f.halves) continue; const b = Flow.units(p.v, o, inputs.blocking); count++;
       paths.push({ at: { tower: p.tower ? "Tower" : "No tower", shape: Editor.PLANS[p.k][0], split: p.more ? `Street +${p.more} ft` : "Same", depth: r1(p.depth) + " ft", dormer: p.dormer ? "40% dormer" : "None", core: Cores.SCHEMES[core][0] }, concept: { scheme: core, dormers: "none", shape: c.shape, depth: c.depth, front_more: c.front_more }, tower: p.tower, zfa: o.f.zfa, pct: limit ? o.f.zfa / limit * 100 : 0, units: b.units.totals.all, totals: b.units.totals, eff: b.facts.eff, off: b.facts.off, floors: o.f.floors, height: o.f.height, simple: p.simple, tight: Fit.tight(b), fails: Flow.bad(o).length + (b.left > 0.5 ? 1 : 0), why: Flow.bad(o).map(q => q.rule).concat(b.left > 0.5 ? ["Front left without units"] : []), volume: o.first_volume, cores: o.cores, H: p.v.max_height }); yield { count };
     }
     return { paths, count, tower: T };
