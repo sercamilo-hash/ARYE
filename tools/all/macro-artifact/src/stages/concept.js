@@ -242,6 +242,7 @@ function scheme0(name, v, i, seis) {
 ArYe.stage("concept", {
   intro: "Decide where the building sits, how deep it is, and where people go up and down.",
   inputs: {
+    drawn: { label: "Plans taken from a drawing", type: "hidden", value: "" },
     shape: { label: "Shape drawn by hand: dormers, wings and cores", type: "hidden", value: "" },
     scheme: { label: "Scheme", type: "select", options: Object.entries(SCHEMES).map(([k, s]) => [k, s[0]]), value: "central", show: () => false },
     depth: { label: "Building depth", unit: "ft", type: "number", min: 40, max: 90, step: 0.05, value: 58 },
@@ -272,8 +273,9 @@ ArYe.stage("concept", {
     meters: { label: "Meters and mechanical, width", unit: "ft", type: "number", min: 0, max: 60, step: 1, value: 24, show: i => i.ground !== "both" }
   },
   compute(v, i) {
+    const plan = Drawn.read(i.drawn); if (plan) { const o = Drawn.concept(plan, v, scheme(i.scheme, v, i)); return { footprint: o.footprint, cores: o.cores, first_volume: o.first_volume, options: [o], checks: Drawn.verify(o, v) }; }
     const options = Object.keys(SCHEMES).map(k => scheme(k, v, i)).filter(q => (q.key !== "corner" || q.facts.packed || i.scheme === "corner") && (q.key !== "split" || q.facts.halves || i.scheme === "split")), o = options.find(q => q.key === i.scheme);
-    return { footprint: o.footprint, cores: o.cores, first_volume: o.first_volume, options, checks: this.verify(o, v, i) };
+    return { footprint: o.footprint, cores: o.cores, first_volume: o.first_volume, options, checks: [...(i.drawn ? [{ rule: "Plans taken from a drawing", measured: "The file cannot be read", limit: "Plans of every floor, from the first to the last", ok: false, source: "Read the PDF again. The page places the building until then" }] : []), ...this.verify(o, v, i)] };
   },
   one: scheme,
   // Every rule measured on one option. Also used by the search of paths, which compares options that are not chosen.
@@ -344,6 +346,8 @@ ArYe.stage("concept", {
   },
   render(el, ctx) {
     const { v, i, out, U } = ctx, A = v.boundary.ring;
+    if (out.footprint.drawn) { const o = out.options[0].facts, F = Drawn.floors(out.footprint.drawn), w = { ...v, footprint: out.footprint, cores: out.cores, units: { floors: F, rooms: Drawn.rooms(out.footprint.drawn) } };
+      el.innerHTML = `<h3 class="sub">Taken from ${U.esc(out.footprint.drawn.source)}</h3><p class="note">${o.floors} floors, ${U.n(o.height, 1)} ft tall, ${U.n(o.gross)} sf gross. Every wall stays where the drawing has it.</p><div class="cards">${F.map((f, k) => { const M = PlanSet.layout([{ v: w, f }], { names: false, dims: false, lot: true }); return `<div class="card"><h3>${PlanSet.span(f)}</h3>${PlanSet.svg(M, Math.min(300, (el.clientWidth || 320) - 60) / (M.x1 - M.x0), { key: "d" + k, lot: true, label: PlanSet.span(f) }).replace(/ tabindex="0" role="button"/g, "")}<p class="soft">${U.n(out.footprint.plates[k].gross)} sf</p></div>`; }).join("")}</div><div class="bar">${Drawn.button}</div>`; Drawn.bind(el, ctx); return; }
     const ft = x => U.n(x, 1) + " ft";
     const plan = (o, big) => {
       const xs = A.map(p => p[0]), ys = A.map(p => p[1]), X0 = Math.min(...xs), X1 = Math.max(...xs), Y0 = Math.min(...ys), Y1 = Math.max(...ys);
@@ -371,3 +375,5 @@ ArYe.stage("concept", {
     if (ctx.values?.unit_mix && ctx.setIn) { Paths.mount(el, ctx); CorePick.mount(el, ctx); }
   }
 });
+// The controls that place the building do nothing while its plans come from a drawing.
+for (const [k, q] of Object.entries(ArYe.mods.concept.inputs)) if (q.type !== "hidden") { const show = q.show; q.show = (i, v) => !Drawn.read(i.drawn) && (!show || show(i, v)); }

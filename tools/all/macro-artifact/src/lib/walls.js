@@ -3,7 +3,7 @@
 const Walls = (() => {
   const r3 = x => Math.round(x * 1000) / 1000, WIDE = { exterior: 1, core: 1, corridor: 1, unit: r3(2 / 3) }, MIN = 0.5;
   const area = r => r.reduce((t, p, k) => { const q = r[(k + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2, ccw = r => area(r) < 0 ? [...r].reverse() : r;
-  const poly = q => ccw(q.pieces ? Outline.ring(q.pieces) : [[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.d], [q.x, q.y + q.d]]);
+  const poly = q => ccw(q.outline ? q.outline : q.pieces ? Outline.ring(q.pieces) : [[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.d], [q.x, q.y + q.d]]);
   const inside = (p, r) => r.reduce((o, a, k) => { const b = r[(k + 1) % r.length]; return (a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] ? !o : o; }, false);
   const far = (p, r) => Math.min(...r.map((a, k) => { const b = r[(k + 1) % r.length], x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y); }));
   // The outline moved inwards by d: the axis of the outside wall.
@@ -15,7 +15,7 @@ const Walls = (() => {
   // The spaces of one floor: { kind, id, ring }.
   function cells(v, n) {
     const F = v.units.floors.find(f => f.from <= n && f.to >= n), L = []; if (!F) return L;
-    for (const w of [F.corridor || v.units.corridor, ...(v.units.wings || []).map(q => q.corridor)]) if (w) L.push({ kind: "hall", id: "hall", name: "Corridor", ring: poly(w) });
+    for (const w of [F.corridor || v.units.corridor, ...(v.units.wings || []).map(q => q.corridor)]) if (w?.w) L.push({ kind: "hall", id: "hall", name: "Corridor", ring: poly(w) });
     for (const w of (v.units.rooms || []).filter(r => r.from <= n && r.to >= n)) L.push({ kind: "room", id: w.id, name: w.name, ring: poly(w) });
     F.spare.forEach((w, k) => L.push({ kind: "spare", id: "spare" + k, name: "Left over", ring: poly(w) }));
     for (const u of F.units) L.push({ kind: "unit", id: u.id, name: v.unit_types?.units[F.type_id + "." + u.id]?.name || U.types[u.type], ring: ccw(ArYe.unitRing(u)) });
@@ -48,7 +48,7 @@ const Walls = (() => {
     if (!groups.length) return []; const L = [], needs = ["massing", "blocking"], last = groups.at(-1).to, two = n => String(n).padStart(2, "0");
     const holes = ring => v.cores.map(c => axis(poly(c), WIDE.core / 2)).filter(h => h.every(p => inside(p, ring)));
     for (const g of groups) {
-      const C = cells(v, g.from), at = two(g.from), floors = [g.from, g.to], A = axis(g.ring, WIDE.exterior / 2), W = inner(C, g.ring);
+      const C = cells(v, g.from), at = two(g.from), floors = [g.from, g.to], A = axis(g.ring, WIDE.exterior / 2), own = v.units.floors.find(f => f.from <= g.from && f.to >= g.from)?.walls, W = own ? own.map(w => ({ ...w })) : inner(C, g.ring);
       W.push(...A.map((a, k) => ({ kind: "exterior", line: [...a, ...A[(k + 1) % A.length]] })));
       for (const kind in WIDE) { const lines = W.filter(w => w.kind === kind).map(w => w.line); if (lines.length) L.push({ op: "wall", id: `pyrevit.wall.${kind}-${at}`, floors, kind, width: WIDE[kind], lines, needs }); }
       const slab = (id, floors, open) => L.push({ op: "slab", id: "pyrevit.slab." + id, floors, ring: g.ring.map(p => p.map(r3)), holes: open ? holes(g.ring) : [], needs });

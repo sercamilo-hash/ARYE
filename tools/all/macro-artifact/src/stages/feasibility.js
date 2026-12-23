@@ -9,7 +9,8 @@ ArYe.stage("feasibility", {
   inputs: {
     ground: num("Ground floor height", "ft", 9, 20, 0.25, 15),
     typical: num("Typical floor height", "ft", 8.5, 14, 0.25, 10),
-    goal: { label: "Floor area to study", type: "select", options: [["max", "Max FAR: all the floor area allowed"], ["share", "A share of the floor that I type"]], value: "max" },
+    goal: { label: "Floor area to study", type: "select", options: [["max", "Max FAR: all the floor area allowed"], ["share", "A share of the floor that I type"], ["typed", "A floor area that I type"]], value: "max" },
+    target: { ...num("Zoning floor area to study", "sf", 0, 2000000, 1, 0), show: i => i.goal === "typed" },
     plate: { ...num("Share of the permitted floor that is built", "%", 40, 100, 1, 85), show: i => i.goal === "share" },
     lifts: num("Elevators, to size the core", "", 1, 3, 1, 2),
     low: { label: "Ultra low energy building", type: "select", options: [["no", "No"], ["yes", "Yes, 5% does not count"]], value: "no" },
@@ -18,13 +19,15 @@ ArYe.stage("feasibility", {
     net: { ...num("Gross area inside units", "%", 50, 90, 1, 64), show: i => i.areas === "typed" }
   },
   compute(v, i) {
-    const s = v.setbacks, eps = 1e-6, max = i.goal === "max", plate = max ? 100 : i.plate, height0 = Math.max(1, 1 + Math.floor((v.max_height - i.ground) / i.typical + eps)), core = Cores.floor(Math.max(1, Math.min(s.floor_plate.base * plate / 100, (s.own?.zfa ?? v.far * v.lot_area) / 0.9 / height0)), 58, { lifts: i.lifts, low: i.low === "yes", average: T.reduce((a, t) => a + (v.unit_sizes[t].min + v.unit_sizes[t].max) / 2, 0) / 4 });
+    const s = v.setbacks, eps = 1e-6, said = i.goal === "typed" && i.target > 0 ? i.target : 0, max = i.goal !== "share", plate = max ? 100 : i.plate, height0 = Math.max(1, 1 + Math.floor((v.max_height - i.ground) / i.typical + eps)), core = Cores.floor(Math.max(1, Math.min(s.floor_plate.base * plate / 100, (s.own?.zfa ?? v.far * v.lot_area) / 0.9 / height0)), 58, { lifts: i.lifts, low: i.low === "yes", average: T.reduce((a, t) => a + (v.unit_sizes[t].min + v.unit_sizes[t].max) / 2, 0) / 4 });
     // The typical floor is the one a building of full height would have. The street side of the ground floor has no units.
     // Real core first; typed percentages only when a person asks for them.
-    const r1 = x => Math.round(x * 10) / 10, area_share = { ...(i.areas === "typed" ? { counted: i.counted, net: i.net } : { counted: r1(core.counted), net: Math.max(1, r1(core.net * (1 - 0.55 / height0))) }), ...(i.low === "yes" ? { low: true } : {}) }, k = plate / 100 * area_share.counted / 100, top = n => i.ground + (n - 1) * i.typical;
+    const r1 = x => Math.round(x * 10) / 10, area_share = { ...(i.areas === "typed" ? { counted: i.counted, net: i.net } : { counted: r1(core.counted), net: Math.max(1, r1(core.net * (1 - 0.55 / height0))) }), ...(i.low === "yes" ? { low: true } : {}) }, k0 = plate / 100 * area_share.counted / 100, top = n => i.ground + (n - 1) * i.typical;
     const p = s.floor_plate, allowed = Math.max(0, 1 + Math.floor((v.max_height - i.ground) / i.typical + eps)), ground = s.own?.area || v.lot_area, limit = s.own?.zfa ?? v.far * v.lot_area;
-    const at = n => (p.low && top(n) <= Math.min(s.rear_to, s.base_height) + eps ? p.low : top(n) <= s.base_height + eps ? p.base : p.upper + (p.dormer || 0)) * k, all = Array.from({ length: allowed }, (_, n) => at(n + 1)), fits = all.reduce((a, b) => a + b, 0), open = ground * k * allowed;
-    const target = Math.floor(Math.min(limit, fits) + eps);
+    // A typed area is for floors a person already drew: when they hold more than the straight floor used here, every floor grows alike.
+    let k = k0; const at = n => (p.low && top(n) <= Math.min(s.rear_to, s.base_height) + eps ? p.low : top(n) <= s.base_height + eps ? p.base : p.upper + (p.dormer || 0)) * k, sum0 = L => L.reduce((a, b) => a + b, 0), fits = sum0(Array.from({ length: allowed }, (_, n) => at(n + 1))), open = ground * k0 * allowed; if (said && fits > 0) k *= Math.max(1, Math.min(limit, said) / fits);
+    const all = Array.from({ length: allowed }, (_, n) => at(n + 1));
+    const target = Math.floor(Math.min(limit, said || fits, said ? sum0(all) : fits) + eps);
     const floors = []; let sum = 0;
     all.forEach((zfa, n) => { const used = Math.max(0, Math.min(zfa, target - sum)); sum += used; floors.push({ n: n + 1, z0: n ? top(n) : 0, z1: top(n + 1), zfa, used: used < 1 ? 0 : used }); });
     // A last floor that is almost empty is not a real floor: spread its area below when the permitted floor has room.
@@ -43,7 +46,7 @@ ArYe.stage("feasibility", {
       area_share, core, plate, gross, low, tall, range: [units(x => x.max), units(x => x.min)], average: mean(x => (x.min + x.max) / 2), governs, spread, limit, fits, open, allowed, floors, inside,
       checks: [
         { rule: s.own ? "Target ZFA is within the floor area of this building" : "Target ZFA is within the FAR", measured: U.n(target) + " sf", limit: U.n(limit) + " sf", ok: target <= limit + 1, source: TEAM },
-        { rule: "Height and yards leave room for all the FAR", measured: U.n(fits) + " sf fits", limit: U.n(limit) + " sf", ok: fits >= limit - 1, source: `${TEAM}. ${OFFICE} for floor height and size` },
+        { rule: "Height and yards leave room for all the FAR", measured: U.n(fits) + " sf fits", limit: U.n(limit) + " sf", ok: fits >= limit - 1 ? true : said ? null : false, source: said ? "Estimate with one straight floor. The area to study is typed, and Massing measures the building" : `${TEAM}. ${OFFICE} for floor height and size` },
         { rule: "Top floor is under the maximum height", measured: count ? U.n(top(count), 2) + " ft" : "No floor fits", limit: v.max_height + " ft", ok: count > 0 && top(count) <= v.max_height + eps, source: TEAM },
         { rule: "Maximum number of units (density)", measured: `${units(x => (x.min + x.max) / 2)} estimated`, limit: v.max_units ? v.max_units + " units" : "Missing from the zoning sheet", ok: v.max_units ? units(x => (x.min + x.max) / 2) <= v.max_units : null, source: "ZR 23-52, zoning sheet" },
         { rule: "Floor heights and percentages used here", measured: `${plate}% built, ${area_share.counted}% counted, ${area_share.net}% inside units`, limit: "", ok: null, source: i.areas === "typed" ? OFFICE : `${Cores.SOURCE}. ZR 23-232, 23-233` }

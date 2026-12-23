@@ -128,7 +128,14 @@ The starting project is invented and says so. No real address, BBL, client or pr
 ## What goes in the Revit model
 - `src/lib/modelset.js` filters every operation by `inputs.pyrevit.build` (`full`, `study`, `masses`, `custom`) and `off` (elements, and `set.<stage>` for sheets). Levels and parameters always go. What Revit has and is no longer wanted goes out as a removal in the next file.
 
+## Plans taken from a PDF
+- `tools/all/read-drawing` turns the plan sheets of an office PDF into one JSON (`arye-drawn/1`: outline, cores, corridor, rooms, units with their walls, doors and windows, in feet from the street corner). It goes in `inputs.concept.drawn`, with `at` = where the building stands on the lot.
+- `src/lib/drawn.js` reads it once (`Drawn.read`) and gives Concept, Blocking and later stages the same values they make by themselves, plus `outline` on units and rooms. No stage moves a wall. A plan that cannot be read, or one outside the lot, is a failed check. The ground floor is always a floor of its own, because its height is.
+- Later stages read walls and rooms from `units.floors[]`, never from the drawing again. "Design it here instead" (`data-undraw`) clears `drawn`.
+- A building with no room for 40 ft beside one that stays on the zoning lot stands against it (`against`), and the check of the distance says to verify. Lot coverage counts only the ground of the lots that stay (`foot`, typed or from the city).
+
 ## Originals and versions
 - `S.project` = `{id, name, fixed}` for an original and `{id, name, of, base, ver}` for a version: `of` is the id of its original. Every study that comes with the page is an original; a project of the person becomes one with "Keep as original".
 - An original is never written. `change()`, `keep()` and the sheets compare the project before and after (`fork`); when an original changed, the change goes to a new version. Opening another building is not a change.
 - In `projects/index.json`, `rev` is the hash of the file, `origin` says where it comes from and `kept` its figures. `check_projects.js` fails when any of them moves. A better study is a new entry, never a new file for an old one.
+- `chat` in a card marks a project that comes from an office chat: ◆ in the list and beside the title.

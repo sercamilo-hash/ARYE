@@ -26,15 +26,17 @@ const Linked = (() => {
     const { values: v, inputs, setIn, preview, stage } = ctx, limit = v.setbacks.zfa, c = inputs.concept, D = ArYe.mods.concept.inputs; let raf = 0; const used = ctx.all.massing?.sum?.zfa || 0;
     const slide = (k, name) => `<label><span>${name}</span><input type="number" data-both="${k}" min="${D[k].min}" max="${D[k].max}" step="${D[k].step}" value="${c[k]}"><em>ft</em><input type="range" data-both="${k}" aria-label="${name}" min="${D[k].min}" max="${D[k].max}" step="${D[k].step}" value="${c[k]}"></label>`;
     el.innerHTML = `<div class="meter"><p><b data-now></b> <span data-diff></span><br><span>of ${N(limit)} sf ZFA, <span data-pc></span></span></p><div class="track" role="img"><i></i></div><p class="edread" aria-live="polite"></p></div><button class="btn main" data-max>Reach max ZFA</button><div class="offer" role="status"></div>${stage === "concept" ? "" : `<div class="fields">${slide("depth", "Building depth")}${slide("side", "Open space at the side")}</div>`}${stage === "blocking" ? '<div class="edlive"></div>' : ""}`;
+    // Plans taken from a drawing do not move, so there is nothing to slide or to search.
+    const own = Drawn.read(c.drawn); if (own) el.querySelectorAll("[data-max], .fields, .offer").forEach(q => q.remove());
     const $ = q => el.querySelector(q), offer = $(".offer");
     function live(t, zfa) {
       const o = Editor.run(v, t || c), f = o.f, z = zfa ?? used, pc = limit ? z / limit * 100 : 0, diff = Math.round(z - used), d = f.dormerRule, bad = o.checks.filter(q => q.ok === false);
       $("[data-now]").textContent = N(z) + " sf"; $("[data-now]").className = z > limit + 1 ? "bad" : ""; $("[data-diff]").textContent = t && diff ? `(${diff > 0 ? "+" : ""}${N(diff)})` : ""; $("[data-pc]").textContent = U.n(pc, 1) + "%"; $(".track").setAttribute("aria-label", `${U.n(pc, 1)} percent of the permitted floor area`); $(".track i").style.width = Math.min(100, pc) + "%";
       $(".edread").innerHTML = bad.length ? `<span class="bad">${U.esc(`${bad[0].rule}: ${bad[0].measured}, ${String(bad[0].limit).toLowerCase()}`)}${bad.length > 1 ? `, and ${bad.length - 1} more` : ""}</span>` : `${f.floors} floors, ${r(f.depth)} ft deep${d ? `, dormers <span class="${d.ok ? "" : "bad"}">${Math.round(d.share * 10) / 10}% of the street wall</span>` : ""}`;
-      if ($(".edlive") && v.unit_mix && v.unit_sizes && v.min_frontage) { const u = Flow.units(v, o, inputs.blocking); if (u) $(".edlive").innerHTML = Flow.reading(u, v, U); }
+      if ($(".edlive") && !own && v.unit_mix && v.unit_sizes && v.min_frontage) { const u = Flow.units(v, o, inputs.blocking); if (u) $(".edlive").innerHTML = Flow.reading(u, v, U); }
       if (t) el.querySelectorAll("[data-both]").forEach(q => { if (q !== document.activeElement) { q.value = t[q.dataset.both]; if (q.type === "range") fillRange(q); } });
     }
-    live();
+    live(); if (own) return live;
     el.addEventListener("input", e => { const k = e.target.dataset.both; if (!k) return; e.stopPropagation(); el.querySelectorAll(`[data-both="${k}"]`).forEach(q => { if (q !== e.target) { q.value = e.target.value; if (q.type === "range") fillRange(q); } }); if (!e.target.checkValidity() || raf) return; raf = requestAnimationFrame(() => { raf = 0; if (el.isConnected) preview({ ...c, [k]: +$(`[data-both="${k}"]`).value }); }); });
     el.addEventListener("change", e => { const k = e.target.dataset.both; if (!k) return; e.stopPropagation(); cancelAnimationFrame(raf); raf = 0; if (!e.target.checkValidity()) return e.target.reportValidity(); setIn({ concept: { [k]: +e.target.value } }, `${D[k].label}: ${e.target.value} ft`); });
     // The maximum is shown first, with what it changes; the person decides.

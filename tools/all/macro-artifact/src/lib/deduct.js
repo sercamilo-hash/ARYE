@@ -8,12 +8,14 @@ const Deduct = (() => {
   function measure(v, low) {
     const F = v.units?.floors || [], rows = []; if (!F.length) return null; const rooms = v.units.rooms || [], corridor = v.units.corridor;
     for (const p of v.typical_floors) {
-      const f = F.find(q => q.type_id === p.id) || { units: [] }, n = p.to - p.from + 1, r = { from: p.from, to: p.to, n, gross: p.gross, units: f.units.length, shafts: 0, amenity: 0, bikes: 0, mech: 0 }, lanes = [f.corridor || corridor, ...(v.units.wings || []).map(q => q.corridor)].filter(Boolean);
-      for (const u of f.units) for (const q of Rooms.of(u, v.unit_types?.units?.[f.type_id + "." + u.id]?.id).rooms) { if (q.kind === "bath") r.shafts += Math.max(q.along, q.deep) * WET; if (q.name === "W/D") r.mech += q.area; }
+      const f = F.find(q => q.type_id === p.id) || { units: [] }, n = p.to - p.from + 1, r = { from: p.from, to: p.to, n, gross: p.gross, units: f.units.length, shafts: 0, amenity: 0, bikes: 0, corridor: 0, mech: 0 }, lanes = [f.corridor || corridor, ...(v.units.wings || []).map(q => q.corridor)].filter(Boolean);
+      for (const u of f.units) if (u.drawn) r.shafts += u.drawn.wet.reduce((t, q) => t + Drawn.area(q), 0); // as the drawing has them
+      for (const u of f.units) for (const q of Rooms.of(u, v.unit_types?.units?.[f.type_id + "." + u.id]?.id).rooms) { if (q.kind === "bath" && !u.drawn) r.shafts += Math.max(q.along, q.deep) * WET; if (q.name === "W/D") r.mech += q.area; }
       for (const q of rooms) if (q.from <= p.from && q.to >= p.to && (q.use ?? KIND[q.id])) r[q.use ?? KIND[q.id]] += q.net ?? areaOf(q);
-      r.corridor = lanes.reduce((t, q) => t + q.w * q.d, 0) / 2; r.refuse = REFUSE * f.units.length; rows.push(r);
+      r.corridor = (r.corridor + lanes.reduce((t, q) => t + (q.outline ? q.net : q.w * q.d), 0)) / 2; r.refuse = REFUSE * f.units.length; rows.push(r);
     }
-    const sum = k => rows.reduce((t, r) => t + r[k] * r.n, 0), gross = sum("gross"), before = gross - ["shafts", "corridor", "mech", "refuse", "bikes"].reduce((t, k) => t + sum(k), 0), cap = before * AMENITY / (1 + AMENITY), am = sum("amenity"), kept = am > cap ? cap / am : 1;
+    const sum = k => rows.reduce((t, r) => t + r[k] * r.n, 0), gross = sum("gross"), before = gross - ["shafts", "corridor", "mech", "refuse", "bikes"].reduce((t, k) => t + sum(k), 0), part = AMENITY * (low ? 0.95 : 1), cap = before * part / (1 + part), // 5% of what is left after every deduction, the energy one too
+      am = sum("amenity"), kept = am > cap ? cap / am : 1;
     for (const r of rows) { r.amenity *= kept; r.net = r.gross - COLS.reduce((t, c) => t + r[c[0]], 0); r.energy = low ? r.net * 0.05 : 0; r.zfa = r.net - r.energy; }
     const total = Object.fromEntries(["gross", ...COLS.map(c => c[0]), "net", "energy", "zfa", "units"].map(k => [k, sum(k)]));
     return { rows, total, low: !!low, share: total.zfa / total.gross * 100, inside: F.reduce((t, f) => t + f.units.reduce((a, u) => a + u.net, 0) * (f.to - f.from + 1), 0) / gross * 100, capped: kept < 1 };

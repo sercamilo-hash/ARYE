@@ -15,7 +15,7 @@ const Hands = (() => {
     for (const c of o.cores) if (!c.wing && !c.corner) put("core:" + c.id.slice(5), c.x + c.w / 2, c.y + c.d / 2, zt, [1, 0], c.lifts ? "Elevators" : "Stair", r1(c.x - f.x0) + " ft from the west", { core: true });
     return L;
   }
-  const ready = h => { hand = h; now = null; cancelAnimationFrame(job); job = 0; busy = ""; best = []; const v = h?.values; if (!v?.boundary || !v.setbacks || !h.inputs.concept) return; try { now = Editor.run(v, h.inputs.concept); walls = Editor.wallsOf(v.units, now.f); } catch { now = null; } if (now && sel && !exists(sel)) sel = ""; };
+  const ready = h => { hand = h; now = null; cancelAnimationFrame(job); job = 0; busy = ""; best = []; const v = h?.values; if (!v?.boundary || !v.setbacks || !h.inputs.concept || Drawn.read(h.inputs.concept.drawn)) return; try { now = Editor.run(v, h.inputs.concept); walls = Editor.wallsOf(v.units, now.f); } catch { now = null; } if (now && sel && !exists(sel)) sel = ""; };
   const exists = id => { const [k, n] = id.split(":"); return k === "core" ? now.cores.some(c => c.id === "core-" + n && !c.wing && !c.corner) : !!now.f[k + "s"]?.[n]; };
   // Put the buttons over the picture. P turns feet into screen points.
   function place(el, M, P, W, H, o) {

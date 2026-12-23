@@ -3,7 +3,7 @@
 const Editor = (() => {
   const past = []; let sel = ""; const N = x => Math.round(x).toLocaleString("en-US"), r1 = x => Math.round(x * 10) / 10, half = x => Math.round(x * 2) / 2, lim = (x, a, b) => Math.max(a, Math.min(b, x));
   const KEYS = ["shape", "scheme", "depth", "side", "street", "side_at", "front_more", "dormers", "rear_step"], snap = c => Object.fromEntries(KEYS.map(k => [k, c[k]]));
-  const run = (v, c) => { const M = ArYe.mods.concept, o = M.one(c.scheme, v, c); return { ...o, f: o.facts, checks: M.verify(o, v, c) }; };
+  const run = (v, c) => { const M = ArYe.mods.concept, own = Drawn.read(c.drawn), o = own ? Drawn.concept(own, v, M.one(c.scheme, v, c)) : M.one(c.scheme, v, c); if (own) return { ...o, f: o.facts, checks: Drawn.verify(o, v) }; return { ...o, f: o.facts, checks: M.verify(o, v, c) }; };
   // What is on the plan now, as an editable shape.
   const shapeOf = o => ({ dormers: (o.f.up ? o.f.dormers : o.f.asked.dormers).map(q => ({ x: q.x, w: q.w, n: q.n || 0, d: q.d || 0, ...(q.auto ? { auto: true } : {}) })), past: { ...o.f.asked.past }, wings: o.f.wings.map(q => ({ x: q.x, w: q.w, d: q.d })), cores: { ...o.f.asked.cores } });
   // Ready-made plans. A wing with light on both sides is 60 ft wide; on a lot line it only has units towards the court.

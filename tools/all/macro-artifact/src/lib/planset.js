@@ -20,7 +20,7 @@ const PlanSet = (() => {
   function pieces(v, f, o = {}) {
     const L = [], plate = plateOf(v, f), lane = laneOf(v, f), add = (k, p, q = {}) => L.push({ k, p, ...q }), poly = (p, fill, q) => p && add("poly", p, { fill, ...q }), line = (p, lw = 0.5, c = "ink", q) => add("line", p, { lw, c, ...q }), text = (at, t, s, q) => add("text", [at], { t, s, ...q });
     poly(plate.ring, "core", { line: "ink", lw: 1 });
-    for (const w of [lane, ...(v.footprint.wings || []).map(q => q.corridor)]) if (w) { // the outside wall closes a corridor that reaches the facade
+    if (f.drawn) { if (lane.inner) poly(lane.inner, "bg"); } else for (const w of [lane, ...(v.footprint.wings || []).map(q => q.corridor)]) if (w) { // the outside wall closes a corridor that reaches the facade
       const out = (x, y) => inside(plate.ring, [x, y]) ? 0 : EXT, cx = w.x + w.w / 2, cy = w.y + w.d / 2, l = out(w.x - 0.1, cy), r = out(w.x + w.w + 0.1, cy), d = out(cx, w.y - 0.1), u = out(cx, w.y + w.d + 0.1); poly(box(w.x + l, w.y + d, w.w - l - r, w.d - d - u), "bg"); }
     for (const q of f.spare || []) poly(q.pieces ? Outline.ring(q.pieces) : box(q.x, q.y, q.w, q.d), "spare");
     for (const q of roomsAt(v, f)) { const r = roomRing(v, f, q); if (!r) continue; const net = q.net || area(r); poly(r, "fill", { tip: `${q.name}\nInside: ${U.n(net)} sf` }); const m = q.pieces || r.length > 4 ? wide(r) : { at: mid(r), w: Math.max(...r.map(p => p[0])) - Math.min(...r.map(p => p[0])), d: Math.max(...r.map(p => p[1])) - Math.min(...r.map(p => p[1])) }; text(m.at, q.name, 9, { b: 1, w: m.w, d: m.d, wrap: 1, sub: `${U.n(net)} sf` }); }
@@ -30,6 +30,7 @@ const PlanSet = (() => {
     return L;
 
     function unit(v, f, u) {
+      if (u.drawn) { L.push(...Drawn.pieces(u, typeOf(v, f, u), o)); return poly(u.outline, null, { hit: { u: u.id, n: typeOf(v, f, u) }, tip: [`${typeOf(v, f, u)}, unit ${u.id}`, `Net area: ${U.n(u.net)} sf`, ...Drawn.words(u)].join("\n") }); }
       const inner = ArYe.unitRing(u, true, lane.x, lane.x + lane.w), l = Types.layout(v, f, u), P = Types.plan(u, l), F = P.F, at = (a, b) => { const q = F.out({ a, b, w: 0, d: 0 }); return [q.x, q.y]; }, rc = q => [at(q.a, q.b), at(q.a + q.w, q.b), at(q.a + q.w, q.b + q.d), at(q.a, q.b + q.d)], name = typeOf(v, f, u), slant = !!u.pieces && !u.edited, live = q => ["live", "bed", "cook"].includes(q.kind), who = { u: u.id, n: name };
       if (!P.R.length || slant) poly(inner, u.type);
       for (const q of P.free) poly(rc({ ...q, w: q.w + 0.05 }), "spare", { clip: inner });
@@ -41,7 +42,7 @@ const PlanSet = (() => {
         const q = d.swing, w = q.w, lo = d.v ? q.a > d.at - 0.1 : q.b > d.at - 0.1, h = d.hinge ? 1 : 0, K = d.v ? [[lo ? q.a : q.a + w, h ? q.b + w : q.b], [lo ? q.a + w : q.a, h ? q.b + w : q.b], [lo ? q.a : q.a + w, h ? q.b : q.b + w]] : [[h ? q.a + w : q.a, lo ? q.b : q.b + w], [h ? q.a + w : q.a, lo ? q.b + w : q.b], [h ? q.a : q.a + w, lo ? q.b : q.b + w]], [O, tip, end] = K, arc = [O, tip]; for (let k = 1; k <= 8; k++) { const t = k / 8 * PI / 2; arc.push([O[0] + (tip[0] - O[0]) * Math.cos(t) + (end[0] - O[0]) * Math.sin(t), O[1] + (tip[1] - O[1]) * Math.cos(t) + (end[1] - O[1]) * Math.sin(t)]); } line(arc.map(p => at(...p)), 0.4, "soft"); }
       // The name of the unit goes in its largest living space; the rooms are named where the name fits.
       const main = [...P.R].filter(live).sort((a, b) => (/^Living/.test(b.name) - /^Living/.test(a.name)) || b.w * b.d - a.w * a.d)[0], size = q => { const r = rc(q), X = r.map(p => p[0]), Y = r.map(p => p[1]); return { at: mid(r), w: Math.max(...X) - Math.min(...X), d: Math.max(...Y) - Math.min(...Y) }; };
-      const clear = m => { if (o.furniture === false) return m; const T = P.things.map(size).filter(t => Math.abs(t.at[0] - m.at[0]) < (t.w + m.w) / 2 && Math.abs(t.at[1] - m.at[1]) < (t.d + m.d) / 2); let best = m, most = 0; const X = [m.at[0] - m.w / 2, m.at[0] + m.w / 2, ...T.flatMap(t => [t.at[0] - t.w / 2, t.at[0] + t.w / 2])].filter(x => Math.abs(x - m.at[0]) <= m.w / 2 + 0.01).sort((a, b) => a - b), Y = [m.at[1] - m.d / 2, m.at[1] + m.d / 2, ...T.flatMap(t => [t.at[1] - t.d / 2, t.at[1] + t.d / 2])].filter(y => Math.abs(y - m.at[1]) <= m.d / 2 + 0.01).sort((a, b) => a - b); for (const x0 of X) for (const x1 of X) for (const y0 of Y) for (const y1 of Y) { const w = x1 - x0, d = y1 - y0; if (w < 3 || d < 1.8) continue; const v = Math.min(w, 7) * Math.min(d, 4) + w * d / 200; if (v > most && !T.some(t => t.at[0] - t.w / 2 < x1 - 0.05 && t.at[0] + t.w / 2 > x0 + 0.05 && t.at[1] - t.d / 2 < y1 - 0.05 && t.at[1] + t.d / 2 > y0 + 0.05)) { most = v; best = { at: [(x0 + x1) / 2, (y0 + y1) / 2], w, d }; } } return best; };
+      const clear = m => o.furniture === false ? m : PlanSet.clear(m, P.things.map(size));
       if (main) { const m = clear(size(main)); text(m.at, name, 10, { b: 1, w: m.w, d: m.d, sub: `${U.n(u.net)} sf`, unit: 1, back: u.type, alt: SHORT[u.type] }); } else { const m = wide(inner); text(m.at, name, 10, { b: 1, w: m.w, d: m.d, sub: `${U.n(u.net)} sf`, unit: 1, back: u.type, alt: SHORT[u.type] }); }
       if (o.names !== false) for (const q of P.R) if (q.name && q !== main) { const m = clear(size(q)); text(m.at, q.name === "Living and sleeping" ? "Living" : q.name, 7.5, { w: m.w, d: m.d, sub: q.kind === "closet" || q.kind === "hall" || Math.min(q.w, q.d) < 3 ? "" : `${r1(q.w)} x ${r1(q.d)}`, back: live(q) ? u.type : "bg", room: 1 }); }
       const rooms = P.R.filter(q => q.name && q.kind !== "closet" && q.kind !== "hall").map(q => `${q.name}: ${r1(q.w)} x ${r1(q.d)} ft`);
@@ -56,6 +57,8 @@ const PlanSet = (() => {
   }
   const SHORT = { studio: "Stu", br1: "1BR", br2: "2BR", br3: "3BR" };
   const inside = (r, [x, y]) => r.reduce((o, a, k) => { const b = r[(k + 1) % r.length]; return (a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] ? !o : o; }, false);
+  // The widest place inside a room that no furniture takes, for its name.
+  const clear = (m, all) => { const T = all.filter(t => Math.abs(t.at[0] - m.at[0]) < (t.w + m.w) / 2 && Math.abs(t.at[1] - m.at[1]) < (t.d + m.d) / 2); let best = m, most = 0; const X = [m.at[0] - m.w / 2, m.at[0] + m.w / 2, ...T.flatMap(t => [t.at[0] - t.w / 2, t.at[0] + t.w / 2])].filter(x => Math.abs(x - m.at[0]) <= m.w / 2 + 0.01).sort((a, b) => a - b), Y = [m.at[1] - m.d / 2, m.at[1] + m.d / 2, ...T.flatMap(t => [t.at[1] - t.d / 2, t.at[1] + t.d / 2])].filter(y => Math.abs(y - m.at[1]) <= m.d / 2 + 0.01).sort((a, b) => a - b); for (const x0 of X) for (const x1 of X) for (const y0 of Y) for (const y1 of Y) { const w = x1 - x0, d = y1 - y0; if (w < 3 || d < 1.8) continue; const v = Math.min(w, 7) * Math.min(d, 4) + w * d / 200; if (v > most && !T.some(t => t.at[0] - t.w / 2 < x1 - 0.05 && t.at[0] + t.w / 2 > x0 + 0.05 && t.at[1] - t.d / 2 < y1 - 0.05 && t.at[1] + t.d / 2 > y0 + 0.05)) { most = v; best = { at: [(x0 + x1) / 2, (y0 + y1) / 2], w, d }; } } return best; };
   // The widest rectangle of a room drawn with straight corners, for its name.
   function wide(r) {
     const X = [...new Set(r.map(p => r2(p[0])))].sort((a, b) => a - b), Y = [...new Set(r.map(p => r2(p[1])))].sort((a, b) => a - b), has = (x, y) => inside(r, [x, y]); let best = null;
@@ -64,6 +67,7 @@ const PlanSet = (() => {
   }
   // Dimensions: the walls of the units on the street side and on the rear side, and the whole building.
   function sizes(v, f) {
+    if (f.drawn) { const b = plateOf(v, f).box, X = s => [...new Set([b.x0, b.x1, ...f.units.filter(u => u.facade === s && (s === "S" ? u.y < b.y0 + 12 : true)).flatMap(u => [u.x, u.x + u.w])].map(r2))].sort((p, q) => p - q).filter((x, k, A) => !k || x - A[k - 1] > 0.6 || k === A.length - 1); return [{ xs: X("S"), y: b.y0, side: -1, at: 1 }, { xs: [b.x0, b.x1], y: b.y0, side: -1, at: 2 }, { xs: X("N"), y: b.y1, side: 1, at: 1 }, { ys: [b.y0, b.y1], x: b.x0, side: -1, at: 1 }]; }
     const b = plateOf(v, f).box, ys = plateOf(v, f).ring.map(p => p[1]), B = { x0: b.x0, x1: b.x1, y0: Math.min(...ys), y1: Math.max(...ys) }, lane = laneOf(v, f), near = q => q.y + q.d / 2 < lane.y + lane.d / 2, X = s => [...new Set([B.x0, B.x1, ...f.units.filter(u => !u.turn && near(u) === s).flatMap(u => [u.x, u.x + u.w]), ...roomsAt(v, f).filter(q => near(q) === s && Math.abs(q.y - lane.y) > 0.1).flatMap(q => [q.x, q.x + q.w])].map(r2))].sort((a, b) => a - b).filter((x, k, L) => !k || x - L[k - 1] > 0.4 || k === L.length - 1);
     return [{ xs: X(true), y: B.y0, side: -1, at: 1 }, { xs: [B.x0, B.x1], y: B.y0, side: -1, at: 2 }, { xs: X(false), y: B.y1, side: 1, at: 1 }, { ys: [B.y0, lane.y, lane.y + lane.d, B.y1].map(r2), x: B.x0, side: -1, at: 1 }, { ys: [B.y0, B.y1], x: B.x0, side: -1, at: 2 }];
   }
@@ -140,7 +144,7 @@ const PlanSet = (() => {
 
   // Square feet of each floor against its outline: nothing overlaps and nothing is without a name.
   function measure(v, f) {
-    const ring = q => q.pieces ? Outline.ring(q.pieces) : box(q.x, q.y, q.w, q.d), lane = laneOf(v, f), wings = (v.footprint.wings || []).map(q => q.corridor), sum = L => L.reduce((t, r) => t + area(r), 0);
+    const ring = q => q.outline || (q.pieces ? Outline.ring(q.pieces) : box(q.x, q.y, q.w, q.d)), lane = laneOf(v, f), wings = (v.footprint.wings || []).map(q => q.corridor), sum = L => L.reduce((t, r) => t + area(r), 0);
     return { gross: area(plateOf(v, f).ring), named: sum([...f.units.map(u => ArYe.unitRing(u)), ...roomsAt(v, f).map(ring), ...(f.spare || []).map(ring), ...[lane, ...wings].filter(Boolean).map(ring), ...v.cores.map(ring)]), left: sum((f.spare || []).map(ring)) };
   }
 
@@ -184,6 +188,6 @@ const PlanSet = (() => {
     el.innerHTML = bar(tabs, String(n)).replace(/<button class="btn" data-pshow="dims".*?<\/button>/, "") + `<div class="pswrap"><div class="psheet">${svg(M, s, { lot: true, label: "All the buildings, floor " + n })}</div></div><p class="psay">${units} units on this floor in ${list.filter(q => q.f).length} buildings. Select a building number above to see it with its dimensions.</p>`; Marks.put(el.querySelector(".pswrap"), M.north, s, false);
     wire(el, q => together(el, runs, save, q), b => save(b, runs.map(q => ({ v: q.R.values, name: q.name })))); el.querySelectorAll("[data-pfloor]").forEach(b => { b.onclick = () => { ui.all = b.dataset.pfloor; together(el, runs, save, `[data-pfloor="${ui.all}"]`); }; }); if (focus) el.querySelector(focus)?.focus({ preventScroll: true });
   }
-  return { pieces, layout, svg, pdf, fits, measure, panel, together, span, feet, words, typeOf, SCALES, best, PAGE, ui };
+  return { pieces, wide, clear, layout, svg, pdf, fits, measure, panel, together, span, feet, words, typeOf, SCALES, best, PAGE, ui };
 })();
 globalThis.PlanSet = PlanSet;

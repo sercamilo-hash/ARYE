@@ -2,15 +2,15 @@
 const Types = (() => {
   const r3 = x => Math.round(x * 1000) / 1000, r1 = x => Math.round(x * 10) / 10, WALL = 0.4, ORDER = ["studio", "br1", "br2", "br3"];
   // The unit seen from inside its window wall, windows below: widths and depths from left to right.
-  const seen = u => { const L = Rooms.local(u), back = u.facade === "N" || u.facade === "W"; return { z: back ? [...L.zones].reverse() : L.zones, dark: Math.round((u.bays || []).reduce((t, q) => t + (q.dark ? q.w : 0), 0)), back, wet: (u.wet === "R") !== back }; };
+  const seen = u => { if (u.drawn) return { z: Drawn.same(u), dark: 0, back: false, wet: false, drawn: true }; const L = Rooms.local(u), back = u.facade === "N" || u.facade === "W"; return { z: back ? [...L.zones].reverse() : L.zones, dark: Math.round((u.bays || []).reduce((t, q) => t + (q.dark ? q.w : 0), 0)), back, wet: (u.wet === "R") !== back }; };
   const away = (a, b) => a.length !== b.length ? 1e9 : Math.max(...a.map((q, k) => Math.max(Math.abs(q[0] - b[k][0]), Math.abs(q[1] - b[k][1])))), flip = z => [...z].reverse(), name = z => z.map(q => `${r1(q[0])}x${r1(q[1])}`).join("_");
   const turnId = (id, on) => !on || !id ? id : id.endsWith("'") ? id.slice(0, -1) : id + "'";
   // Groups of one floor list. within = how far, in feet, two shapes may differ and still be one type.
   function group(floors, within) {
-    const exact = new Map(); for (const f of floors) for (const u of f.units) { const s = seen(u); if (!s.z.length) continue; const a = name(s.z), b = name(flip(s.z)), key = u.type + ":" + (b < a ? b : a) + (s.dark ? "+" + s.dark : ""), g = exact.get(key) || { key, type: u.type, z: b < a ? flip(s.z) : s.z, dark: s.dark, all: [], n: 0 }; g.all.push({ f, u, s }); g.n += f.to - f.from + 1; exact.set(key, g); }
+    const exact = new Map(); for (const f of floors) for (const u of f.units) { const s = seen(u); if (!s.z.length) continue; const a = name(s.z), b = s.drawn ? a + "~" : name(flip(s.z)), key = u.type + ":" + (b < a ? b : a) + (s.dark ? "+" + s.dark : ""), g = exact.get(key) || { key, type: u.type, z: b < a ? flip(s.z) : s.z, dark: s.dark, all: [], n: 0 }; g.all.push({ f, u, s }); g.n += f.to - f.from + 1; exact.set(key, g); }
     const out = []; for (const g of [...exact.values()].sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : 1))) { const t = out.find(t => t.type === g.type && t.dark === g.dark && Math.min(away(t.z, g.z), away(t.z, flip(g.z))) <= within + 1e-6); if (t) { t.all.push(...g.all); t.n += g.n; } else out.push(g); }
     out.sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || b.n - a.n || (a.key < b.key ? -1 : 1));
-    const seq = {}; for (const t of out) { const k = seq[t.type] = (seq[t.type] ?? -1) + 1; t.name = `${U.types[t.type]}-${k < 26 ? String.fromCharCode(65 + k) : k + 1}${t.all[0].u.office && Rooms.of(t.all[0].u).rooms.some(q => q.name === "Home office") ? " + office" : ""}`; const even = away(t.z, flip(t.z)) < 0.3; for (const q of t.all) q.mirror = even ? q.s.wet : away(q.s.z, t.z) > away(flip(q.s.z), t.z); }
+    const seq = {}; for (const t of out) { const k = seq[t.type] = (seq[t.type] ?? -1) + 1; t.name = `${U.types[t.type]}-${k < 26 ? String.fromCharCode(65 + k) : k + 1}${t.all[0].u.office && Rooms.of(t.all[0].u).rooms.some(q => q.name === "Home office") ? " + office" : ""}`; const even = away(t.z, flip(t.z)) < 0.3; for (const q of t.all) q.mirror = q.s.drawn ? false : even ? q.s.wet : away(q.s.z, t.z) > away(flip(q.s.z), t.z); }
     return out;
   }
   // From the layout of a type to the layout of one of its units, and back.
@@ -38,7 +38,7 @@ const Types = (() => {
     if (start >= 0) { grow(["hall", "live", "cook"]); grow(["bed"]); grow(["office"]); grow(["bath"]); grow(["closet", "wash"]); }
     return { T, links, lost: R.filter((q, k) => !got.has(k) && q.name && !wallKitchen(q)).map(q => q.name) };
   }
-  const lost = (u, l) => { const F = frame(u, l.id.endsWith("'")); return reach(l.rooms.map(F.into)).lost; };
+  const lost = (u, l) => { if (u.drawn) return Drawn.lost(u); const F = frame(u, l.id.endsWith("'")); return reach(l.rooms.map(F.into)).lost; };
   // Fixtures and beds a room can take, the usual one first.
   function sets(q) {
     const put = (a, b, w, d) => a < -0.01 || b < -0.01 || a + w > q.w + 0.01 || b + d > q.d + 0.01 ? null : { a: q.a + a, b: q.b + b, w, d }, o = [], W = q.w, D = q.d;
@@ -51,7 +51,9 @@ const Types = (() => {
   const kept = new WeakMap();
   // The whole inside of a unit with one layout: rooms, doors, openings, furniture and what does not work.
   function plan(u, l) {
-    const had = kept.get(l); if (had?.u === u) return had; const F = frame(u, l.id.endsWith("'")), R = l.rooms.map(F.into), { T, links, lost } = reach(R), doors = [], things = [], clash = [], entry = R.find(q => q.name === "Entry"), top = F.L.full, front = d => d.v ? { a: d.at - 2, w: 4, b: d.s, d: d.e - d.s } : { a: d.s, w: d.e - d.s, b: d.at - 2, d: 4 };
+    const had = kept.get(l); if (had?.u === u) return had;
+    if (u.drawn) { const own = { u, F: { L: { W: u.w, full: u.d }, into: q => q, out: q => q }, R: l.rooms, T: [], doors: [], things: u.drawn.things, lost: Drawn.lost(u), clash: [], free: [], spare: 0 }; kept.set(l, own); return own; }
+    const F = frame(u, l.id.endsWith("'")), R = l.rooms.map(F.into), { T, links, lost } = reach(R), doors = [], things = [], clash = [], entry = R.find(q => q.name === "Entry"), top = F.L.full, front = d => d.v ? { a: d.at - 2, w: 4, b: d.s, d: d.e - d.s } : { a: d.s, w: d.e - d.s, b: d.at - 2, d: 4 };
     let door = null; if (u.gate && l.id[0] === "G") { const Z = l.id.endsWith("'") ? [...F.L.zones].reverse() : F.L.zones, w0 = Z[0][0], s = Math.min(top - 4.2, top - 2.67 - 1.5); door = { v: 1, at: w0 + 0.25, s, e: s + 3, gap: 0.5, kind: "entry", swing: { a: w0 - 3, b: s, w: 3, d: 3 }, hinge: 0, to: -1 }; } else if (entry && entry.b + entry.d > top - 0.3) { const w = Math.min(3, entry.w - 0.2); door = { v: 0, at: top + 0.25, s: entry.a + (entry.w - w) / 2, e: entry.a + (entry.w + w) / 2, gap: 0.5, kind: "entry", swing: { a: entry.a + (entry.w - w) / 2, b: top - w, w, d: w }, hinge: 0, to: -1 }; }
     for (const { i, j, t, k } of links) if (!DOOR[k]) { const small = k === "closet" || k === "wash", w = Math.min(small ? 5 : 4, t.e - t.s - (small ? 0.2 : 0)), s = (t.s + t.e - w) / 2; doors.push({ v: t.v, at: t.at, s, e: s + w, gap: Math.max(t.gap, 0.1), kind: small ? "closet" : "open", to: j, from: i }); }
     for (const { i, j, t, k } of links) if (DOOR[k]) { // the door and the furniture are chosen together
@@ -66,6 +68,7 @@ const Types = (() => {
   }
   // Axis of every wall between rooms, in the building. Openings are left out; doors are not, because a door sits in its wall.
   function walls(u, l) {
+    if (u.drawn) return u.drawn.walls;
     const { R, T, F, doors } = plan(u, l), L = []; T.forEach(r => r.forEach(t => { if (!t || t.gap < 0.2) return; let q = L.find(q => q.v === t.v && Math.abs(q.at - t.at) < 0.08); if (!q) L.push(q = { v: t.v, at: t.at, X: [] }); q.X.push([t.s, t.e]); }));
     const S = []; for (const q of L) { let run = null; for (const [s, e] of q.X.sort((a, b) => a[0] - b[0])) if (run && s <= run.e + WALL + 0.1) run.e = Math.max(run.e, e); else S.push(run = { v: q.v, at: q.at, s, e }); }
     for (const q of S) for (const k of ["s", "e"]) { const m = S.find(o => o.v !== q.v && Math.abs(o.at - q[k]) < 0.45 && q.at > o.s - 0.45 && q.at < o.e + 0.45); if (m) q[k] = m.at; }
@@ -76,6 +79,7 @@ const Types = (() => {
   const furniture = (u, l) => { const p = plan(u, l); return p.things.map(p.F.out); };
   // ---- drawing: windows below, walls solid, one scale ----
   function draw(u, l, s, big) {
+    if (u.drawn) return Drawn.picture(u, s, big);
     const { F, R, doors, things, free, spare } = plan(u, l), L = F.L, rev = u.facade === "N" || u.facade === "W", turn = l.id.endsWith("'") !== rev, W = L.W, pad = big ? 22 : 3, H = L.full * s + pad * 2, lo = Math.min(0, ...R.map(q => q.dark ? q.a - 0.4 : 0)), hi = Math.max(W, ...R.map(q => q.dark ? q.a + q.w + 0.4 : 0)), A = a => turn ? hi - a : a - lo, X = a => r1(pad + A(a) * s), Y = b => r1(H - pad - b * s), rect = (q, fill, more = "") => `<rect x="${Math.min(X(q.a), X(q.a + q.w))}" y="${Y(q.b + q.d)}" width="${r1(q.w * s)}" height="${r1(q.d * s)}" fill="${fill}" ${more}/>`, soft = `stroke="var(--soft)" stroke-width="1" fill="none"`;
     let a = 0, g = ""; const z = l.id.endsWith("'") ? [...L.zones].reverse() : L.zones, top = []; for (const [w, d] of z) { top.push([a, d], [a + w, d]); a += w; } g += `<polygon points="${[[0, 0], ...top, [W, 0]].map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" fill="var(--core)" stroke="var(--core)" stroke-width="${r1(0.9 * s)}"/>`;
     for (const q of R) if (q.dark) g += rect({ a: q.a - 0.5, b: q.b - 0.5, w: q.w + 1, d: q.d + 1 }, "var(--core)");

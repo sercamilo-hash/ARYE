@@ -1068,5 +1068,42 @@
   "change": "Keep the versions in a place the whole office shares.",
   "state": "proposed",
   "why": "Needs a decision on who can write"
+ },
+ {
+  "id": "C108",
+  "round": 19,
+  "critic": "page",
+  "where": "Concept",
+  "what": "The page only knew how to design its own plans, so a finished project could not be shown as it is.",
+  "change": "Read the plans from the PDF and use them in every stage.",
+  "state": "applied"
+ },
+ {
+  "id": "C109",
+  "round": 19,
+  "critic": "page",
+  "where": "Projects",
+  "what": "Nothing said which projects come from the office chat.",
+  "change": "Mark them in the list and beside the title.",
+  "state": "applied"
+ },
+ {
+  "id": "C110",
+  "round": 19,
+  "critic": "page",
+  "where": "Edit buildings",
+  "what": "Size and shape controls did nothing on a building that follows a PDF.",
+  "change": "Say it follows the PDF and offer to design it here.",
+  "state": "applied"
+ },
+ {
+  "id": "C111",
+  "round": 19,
+  "critic": "page",
+  "where": "Unit types",
+  "what": "The narrowest bedroom is 9 ft here and can be 8 ft in the rules of a project, so the same room can pass in one stage and fail in another.",
+  "change": "Use the value of the rules stage everywhere.",
+  "state": "proposed",
+  "why": "Needs a decision on the office minimum"
  }
 ]
