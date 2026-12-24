@@ -136,6 +136,6 @@ The starting project is invented and says so. No real address, BBL, client or pr
 
 ## Originals and versions
 - `S.project` = `{id, name, fixed}` for an original and `{id, name, of, base, ver}` for a version: `of` is the id of its original. Every study that comes with the page is an original; a project of the person becomes one with "Keep as original".
-- An original is never written. `change()`, `keep()` and the sheets compare the project before and after (`fork`); when an original changed, the change goes to a new version. Opening another building is not a change.
+- An original is never written. `change()`, `keep()` and the sheets compare the project before and after (`fork`); when an original changed, the change goes to "Unsaved changes" (`draft: true`), kept in the list so nothing is lost. "Save version" names it and makes it a version; "Discard changes" deletes it. A saved version keeps its own later changes. Opening another building is not a change.
 - In `projects/index.json`, `rev` is the hash of the file, `origin` says where it comes from and `kept` its figures. `check_projects.js` fails when any of them moves. A better study is a new entry, never a new file for an old one.
 - `chat` in a card marks a project that comes from an office chat: ◆ in the list and beside the title.
