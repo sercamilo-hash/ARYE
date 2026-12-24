@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-23T23:42Z
+Last round: 2026-12-24T14:55Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -64,3 +64,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L56 | A real project with buildings that stay finds what invented lots do not: lot coverage was counting the building to be demolished, so no floor fit. Each new project is also a test, and its case stays as an invented example. | Second project from a PDF, 2026-12-23 | code | 1 | testing |
 | L57 | Versions that make themselves fill the list with names nobody chose. A change waits as "Unsaved changes", and the person decides to save it as a version or discard it. | The user, 2026-12-23 | code | 1 | testing |
 | L58 | A drawing can be right where the page's own rules say no: upper floors over a neighbor of the same zoning lot, no rear yard at a corner, a whole corridor deducted. The page measures what is special and asks a person, it does not fail it or stay silent. | Third project from a PDF, 2026-12-24 | code | 1 | testing |
+| L59 | A new kind of project can be right and still slow: rooms read from a drawing were measured again in four stages, 2 seconds for each change. Time every project before a delivery, not only its figures. | Review of all projects, 2026-12-24 | code | 1 | testing |
