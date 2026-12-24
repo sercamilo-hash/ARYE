@@ -46,8 +46,8 @@ ArYe.stage('pyrevit', {
       if (has('Volume', v.volume.length)) {
         const off = v.volume.filter(q => !near(q.z0, z[q.from - 1]) || !near(q.z1, z[q.to]));
         add('Volume starts and ends on a level', `${off.length} of ${v.volume.length} parts off`, 'None', !off.length);
-        const outside = v.volume.filter(q => !q.ring.every(p => holds(v.boundary.ring, p)));
-        add('Volume corners inside the lot', `${outside.length} of ${v.volume.length} parts outside`, 'None', !outside.length);
+        const outside = v.volume.filter(q => !q.over && !q.ring.every(p => holds(v.boundary.ring, p)));
+        add('Volume corners inside the lot', `${outside.length} of ${v.volume.length} parts outside${v.volume.some(q => q.over) ? '. The cantilever is measured in Massing' : ''}`, 'None', !outside.length);
         const cores = v.cores.filter(c => !v.volume.every(q => rectIn(c, q.ring)));
         if (has('Cores', v.cores.length)) add('Cores inside the volume on every floor', cores.length ? cores.map(c => c.id).join(', ') + ' outside' : quantity(v.cores.length, 'core') + ' inside', 'All inside', !cores.length);
       }

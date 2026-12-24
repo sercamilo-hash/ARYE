@@ -21,8 +21,25 @@ const Drawn = (() => {
     return { source: String(p.source || "PDF"), floors: floors.map((f, n) => ({ id: "T" + (n + 1), from: f.from, to: f.to, ring: ring(f.ring), cores: f.cores.map(c => ({ kind: c.kind, ...bx(c.box) })), halls: f.corridor.map(space), rooms: f.rooms.map(r => ({ ...space(r), name: r.name, use: r.use || "" })), walls: f.walls.map(w => ({ kind: w.kind, line: seg(w.line) })),
       units: f.units.map(u => ({ ...space(u), id: u.id, type: u.type, front: u.front, sides: u.sides || "", door: pt(u.door), rooms: u.rooms.map(r => ({ name: r.name, kind: r.kind, net: r.net, inner: ring(r.ring) })), wet: u.wet.map(ring), solid: u.solid.map(ring), walls: u.walls.map(seg), doors: u.doors.map(seg), slides: u.slides.map(seg), windows: u.windows.map(bx), things: u.things.map(bx) })) })) };
   }
-  // The same text gives the same object, so later stages can keep what they measured on it.
-  function read(text) { if (!text) return null; if (!kept.has(text)) { if (kept.size > 12) kept.delete(kept.keys().next().value); kept.set(text, parse(text)); } return kept.get(text); }
+  // The same text in the same place gives the same object, so later stages can keep what they measured on it.
+  function read(text, i) {
+    if (!text) return null; const x = +i?.move_x || 0, y = +i?.move_y || 0, key = x || y ? `${x},${y},${text}` : text;
+    if (!kept.has(key)) { if (kept.size > 12) kept.delete(kept.keys().next().value); let p = text; if (x || y) try { p = JSON.parse(text); p.at = [(p.at?.[0] || 0) + x, (p.at?.[1] || 0) + y]; } catch { p = text; } kept.set(key, parse(p)); } return kept.get(key);
+  }
+  // What a person can change on plans that do not move a wall. fresh = see Massing.
+  const num = (label, unit, min, max, step, value, when) => ({ label, unit, type: "number", min, max, step, value, plans: true, fresh: true, show: (i, v) => !!read(i.drawn) && (!when || !!when(i, v || {})) });
+  const corner = v => !!v.boundary && ArYe.site.fronts(v.boundary).some(q => q.side === "E" || q.side === "W"), over = (i, v) => !!v.setbacks?.whole && corner(v), tall = (i, v) => !!v.setbacks?.tower?.on;
+  const INPUTS = {
+    move_x: num("Move the building to the right", "ft", -20, 20, 0.05, 0), move_y: num("Move the building back from the street", "ft", -20, 20, 0.05, 0),
+    over_max: num("Cantilever, most the easement allows. 0 = not known", "ft", 0, 40, 0.25, 0, over),
+    over_roof: num("Top of the building under it, with its bulkhead. 0 = not known", "ft", 0, 400, 0.05, 0, over),
+    over_slab: num("Structure under the cantilever, depth", "ft", 0, 10, 0.05, 0, over), over_gap: num("Clear height over that roof", "ft", 0, 30, 0.5, 9, over),
+    set_wide: num("Setback on a wide street", "ft", 0, 40, 0.5, 10, (i, v) => corner(v)), set_narrow: num("Setback on a narrow street", "ft", 0, 40, 0.5, 15, (i, v) => corner(v)),
+    back_min: num("Windows at the back, distance to the lot line", "ft", 0, 60, 0.5, 20, (i, v) => corner(v)),
+    tower_max: num("Tower floor, most of the zoning lot", "%", 0, 100, 0.5, 65, tall), tower_min: num("Tower floor, least of the zoning lot", "%", 0, 100, 0.5, 30, tall),
+    tower_low: num("Floor area below 150 ft. 0 = as the rule gives it", "%", 0, 100, 0.5, 0, tall),
+    gap_in: num("Seismic gap for every 50 ft of height", "in", 0, 4, 0.25, 1)
+  };
 
   // ---- Concept: outline of every floor, cores and first volume, over what the page would have drawn ----
   function concept(plan, v, base) {
@@ -46,21 +63,36 @@ const Drawn = (() => {
     const B = box(plates[0].ring), rear = [], side = { W: 1e9, E: 1e9 };
     for (const p of plates) { let run = null; for (let x = B.x0 + 0.75; x < B.x1 - 0.5; x += 0.5) { const a = far(p.ring, x, 0), l = far(lot, x, 0); if (!a || !l) continue; const got = l[1] - a[1], deep = l[1] - l[0]; if (run && Math.abs(run.got - got) < 0.4 && Math.abs(run.deep - deep) < 0.6) { run.got = Math.min(run.got, got); run.deep = Math.min(run.deep, deep); run.x1 = x; } else rear.push(run = { p, got, deep, x0: x, x1: x }); }
       const b = box(p.ring); for (let y = b.y0 + 0.5; y < b.y1; y += 1) { const a = far(p.ring, y, 1), X = lot.flatMap((q, j) => { const n = lot[(j + 1) % lot.length]; return (q[1] > y) !== (n[1] > y) ? [q[0] + (n[0] - q[0]) * (y - q[1]) / (n[1] - q[1])] : []; }).sort((m, n) => m - n); if (!a) continue; for (let k = 0; k + 1 < X.length; k += 2) if (X[k] < a[0] + 2 && X[k + 1] > a[1] - 2) { side.W = Math.min(side.W, a[0] - X[k]); side.E = Math.min(side.E, X[k + 1] - a[1]); } } }
-    return { rear: rear.filter(q => q.x1 - q.x0 > 1), side };
+    return { rear: rear.filter(q => q.x1 - q.x0 > 1), side, over: rear.filter(q => q.got < -0.05) };
   }
   // The rules Concept can measure on a drawing.
-  function verify(o, v) {
+  function verify(o, v, c = {}) {
+    const L0 = { ...Object.fromEntries(Object.entries(INPUTS).map(([k, q]) => [k, q.value])), ...c };
     const f = o.facts, checks = [], S = v.setbacks, P = o.footprint.plates, ft = x => U.n(x, 1) + " ft", N = x => U.n(x) + " sf", add = (rule, measured, limit, ok, source) => checks.push({ rule, measured, limit, ok, source }), span = p => p.from === p.to ? "floor " + p.from : `floors ${p.from}-${p.to}`, SRC = "Zoning analysis, to verify", Y = yards(v, P);
     add("Plans of this building", `${P.length} plans for ${f.floors} floors`, "Taken from " + f.drawn, true, "Every wall is where the drawing has it. Concept does not move it");
-    for (const [low, name] of S.rear_low ? [[true, `Rear yard up to ${ft(S.rear_to)} high`], [false, `Rear yard above ${ft(S.rear_to)}`]] : [[false, "Rear yard"]]) {
+    const Z = S.whole, fronts = ArYe.site.fronts(v.boundary), corner = fronts.some(q => q.side === "E" || q.side === "W"), W0 = Z?.ring || v.boundary.ring, last = r => Math.max(...r.map(p => p[1])), feet = x => { const n = Math.round(x * 12); return `${Math.floor(n / 12)}'-${n % 12}"`; };
+    { const g = box(v.boundary.ring), out = fronts.map(q => [q.name, Math.max(...P.map(p => q.side === "S" ? g.y0 - p.box.y0 : q.side === "E" ? p.box.x1 - g.x1 : q.side === "W" ? g.x0 - p.box.x0 : 0))]).filter(q => q[1] > 0.1 && ArYe.site.core(v.boundary).x1 - ArYe.site.core(v.boundary).x0 > (g.x1 - g.x0) * 0.95);
+      if (out.length) add("Building inside the street line", out.map(q => `${feet(q[1])} past ${q[0]}`).join(", "), "None", false, "Move the building, or check the front and depth of the survey"); }
+    // A corner lot has no rear yard near the corner. What counts behind it is the light of its windows, up to the end of the zoning lot.
+    if (corner) { const got = last(W0) - Math.max(...P.map(p => p.box.y1)), eyes = P.some(p => o.footprint.drawn.floors.find(q => q.id === p.id)?.units.some(u => u.sides.includes("N")));
+      if (eyes) add("Windows at the back, to the lot line", ft(got), "At least " + ft(L0.back_min), got < L0.back_min - 0.05 ? false : W0 === v.boundary.ring ? true : null, `ZR 23-372. No rear yard within 100 ft of the corner, ZR 23-344${W0 === v.boundary.ring ? "" : ". Measured to the end of the zoning lot: the lots have to be merged"}`); }
+    // Floors that go over a lot of the zoning lot whose building stays.
+    if (Y.over.length) { const far = Math.max(...Y.over.map(q => last(q.p.ring))) - last(v.boundary.ring), from = Math.min(...Y.over.map(q => q.p.from)), z = P.find(p => p.from === from), low = z.z1 - z.height * (z.to - z.from + 1), stays = (Z?.stays || []).filter(l => Y.over.some(q => l.ring.some(p => p[1] < last(q.p.ring) - 0.5)));
+      const name = `lot ${stays.map(l => l.no).join(" and ")}`, most = L0.over_max; add("Cantilever over the lot next door", `${feet(far)} from floor ${from}, ${ft(low)} high`, !stays.length ? "Inside the lot" : most ? `Up to ${feet(most)}, easement over ${name}` : `An easement over ${name}`, !stays.length ? false : !most ? null : far <= most + 0.02, stays.length ? "The recorded easement. The Fire Department and the structure are confirmed by the team" : "The floors pass the lot line");
+      if (stays.length) { const got = low - L0.over_slab - L0.over_roof; add("Clear height over the roof next door", L0.over_roof ? feet(got) : "The height of that roof is not typed", "At least " + ft(L0.over_gap), !L0.over_roof ? null : got >= L0.over_gap - 0.05, "FC 504.4.8, to verify"); } }
+    if (!corner) for (const [low, name] of S.rear_low ? [[true, `Rear yard up to ${ft(S.rear_to)} high`], [false, `Rear yard above ${ft(S.rear_to)}`]] : [[false, "Rear yard"]]) {
       const L = Y.rear.filter(q => !S.rear_low || (q.p.z1 <= S.rear_to + E) === low), need = low ? S.rear_low : S.rear || 0; if (!L.length) continue;
       const seen = [...new Map(L.map(q => [Math.round(q.got * 5), q])).values()].sort((a, b) => a.got - b.got), miss = L.filter(q => q.got < need - 0.05), shallow = miss.length && miss.every(q => q.deep < 95 && need - q.got <= (95 - q.deep) / 2 + 0.05);
       add(name, seen.slice(0, 3).map(q => ft(q.got)).join(" and "), "At least " + ft(need), !miss.length ? true : shallow ? null : false, !miss.length ? "ZR 23-342, to verify" : shallow ? `The lot is ${ft(Math.min(...miss.map(q => q.deep)))} deep there. A lot under 95 ft deep can have a smaller yard, if it was that shallow before the 1961 rules: to verify with the deed` : miss.map(q => span(q.p)).filter((t, k, A) => A.indexOf(t) === k).join(", "));
     }
-    { const need = ZoningLot.seismic(f.height), inch = x => x > 3 ? ft(x) : U.n(x * 12, 1) + " in", fronts = ArYe.site.fronts(v.boundary), L = ["W", "E"].filter(k => Y.side[k] < 1e8 && !fronts.some(q => q.side === k)); if (L.length) { const got = Math.min(...L.map(k => Y.side[k])); add("Seismic gap beside other buildings", L.map(k => `${inch(Math.max(0, Y.side[k]))} ${k === "W" ? "west" : "east"}`).join(", "), `At least ${inch(need)}: 1 in for every 50 ft of ${ft(f.height)}`, got >= need - 0.015 ? true : null, "Office rule. The structural engineer confirms it"); } }
+    { const need = ZoningLot.seismic(f.height) * L0.gap_in, inch = x => x > 3 ? ft(x) : U.n(x * 12, 1) + " in", L = ["W", "E"].filter(k => Y.side[k] < 1e8 && !fronts.some(q => q.side === k)); if (corner && Z) { const near = Y.rear.filter(q => q.got > -0.05).map(q => q.got); if (near.length) { Y.side.N = Math.min(...near); L.push("N"); } } if (L.length) { const got = Math.min(...L.map(k => Y.side[k])); add("Seismic gap beside other buildings", L.map(k => `${inch(Math.max(0, Y.side[k]))} ${{ W: "west", E: "east", N: "behind" }[k]}`).join(", "), `At least ${inch(need)}: ${U.n(L0.gap_in, 2)} in for every 50 ft of ${ft(f.height)}`, got >= need - 0.015 ? true : null, "Office rule. The structural engineer confirms it"); } }
     if (S.cover) { const big = Math.max(...P.map(p => p.gross)); add("Lot coverage", N(big) + " on the largest floor", "Up to " + N(S.cover.area), big <= S.cover.area + 1 ? true : S.cover.alone ? false : null, "ZR 23-362, to verify"); }
     add("Building height", ft(f.height), "Up to " + ft(v.max_height), f.height <= v.max_height + 1e-6, SRC); add("Street wall height", ft(f.wall), "Up to " + ft(S.base_height || v.max_height), f.wall > 0 && f.wall <= (S.base_height || v.max_height) + 1e-6, SRC);
-    if (f.up > 0) add("Setback above the base, from the street wall", ft(f.up), "At least " + ft(S.upper || 0), f.up >= (S.upper || 0) - 0.05, SRC);
+    // On a corner each street has its own setback: 10 ft on a wide one, 15 ft on a narrow one.
+    if (corner && f.up > 0) { const b = P.findLast(p => p.to <= f.split) || P[0]; for (const q of fronts) { const got = Math.min(...P.filter(p => p.from > f.split).map(p => q.side === "S" ? p.box.y0 - b.box.y0 : q.side === "E" ? b.box.x1 - p.box.x1 : q.side === "W" ? p.box.x0 - b.box.x0 : 1e9)), need = q.width >= 75 ? L0.set_wide : L0.set_narrow; if (got < 1e8) add(`Setback above the base, ${q.name}`, ft(got), "At least " + ft(need), got >= need - 0.05, "ZR 23-433, to verify"); } }
+    else if (f.up > 0) add("Setback above the base, from the street wall", ft(f.up), "At least " + ft(S.upper || 0), f.up >= (S.upper || 0) - 0.05, SRC);
+    if (S.tower?.on && f.height > S.tower.was) { const A = Z ? Z.area : S.zfa / (S.far || 1), up = P.filter(p => p.from > f.split), part = p => p.gross / A * 100, most = Math.max(...up.map(part)), least = Math.min(...up.map(part)), H = v.floor_heights, under = P.reduce((t, p) => { for (let n = p.from; n <= p.to; n++) if ((n === 1 ? 0 : H.ground + (n - 2) * H.typical) < 150) t += p.gross; return t; }, 0) / f.gross * 100, need = L0.tower_low || (least >= 40 ? 55 : Math.min(60, 55 + Math.ceil(40 - least) * 0.5));
+      if (up.length) { add("Tower lot coverage", U.n(most, 1) + "% of the zoning lot", `Up to ${U.n(L0.tower_max, 1)}% to 300 ft high, 50% above`, most <= L0.tower_max + 0.05 && !up.some(p => p.z1 > 300 && part(p) > 50.05), "ZR 23-435, to verify"); if (S.tower.min) add("Smallest tower floor", U.n(least, 1) + "% of the zoning lot", `At least ${U.n(L0.tower_min, 1)}%, except the highest 15% of the tower`, least >= L0.tower_min - 0.05, "ZR 23-441, to verify"); if (S.tower.low) add("Floor area below 150 ft", U.n(under, 1) + "%", `At least ${U.n(need, 1)}%`, under >= need - 0.05, "ZR 23-441, tower on a base, to verify"); } }
     if (f.share > 0) add("Dormers on the street wall", U.n(f.share, 1) + "% of the wall", "Up to 40% for all the dormers together", f.share <= 40.05, "ZR 23-413, to verify");
     add("Zoning floor area of first volume", `${N(f.zfa)} (${U.n(o.first_volume[0].counted, 1)}% of ${N(f.gross)} gross)`, "Up to " + N(v.target_area), f.zfa <= v.target_area + 1, "Feasibility study. The real deductions are measured in Massing");
     const n = o.cores.reduce((t, c) => t + c.stairs, 0); add("Two ways out", n >= 2 ? `${n} stairs` : `${n} stair`, "At least 2", n >= 2 ? null : false, "A scissor stair counts as two only if its doors are far enough apart: code consultant to confirm");
@@ -107,6 +139,6 @@ const Drawn = (() => {
   }
   // Leave the drawing and let the page place the building. Only on a version: an original stays as it is.
   const button = '<button type="button" class="btn" data-undraw>Design it here instead</button>', bind = (el, ctx) => { const b = el.querySelector("[data-undraw]"); if (b) b.onclick = () => ctx.setIn({ concept: { drawn: "" } }, "The page places the building now. Undo brings the drawing back"); };
-  return { read, concept, verify, floors, rooms, roomsOf, lost, same, pieces, picture, words, area, box, button, bind };
+  return { INPUTS, read, concept, verify, floors, rooms, roomsOf, lost, same, pieces, picture, words, area, box, button, bind };
 })();
 globalThis.Drawn = Drawn;

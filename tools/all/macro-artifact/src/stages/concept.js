@@ -270,10 +270,12 @@ ArYe.stage("concept", {
     bikes: { label: "Bike room, width", unit: "ft", type: "number", min: 0, max: 60, step: 1, value: 24, show: i => i.ground !== "both" },
     laundry: { label: "Laundry, width", unit: "ft", type: "number", min: 0, max: 60, step: 1, value: 18, show: i => i.ground !== "both" },
     holding: { label: "Trash holding, width", unit: "ft", type: "number", min: 0, max: 60, step: 1, value: 16, show: i => i.ground !== "both" },
-    meters: { label: "Meters and mechanical, width", unit: "ft", type: "number", min: 0, max: 60, step: 1, value: 24, show: i => i.ground !== "both" }
+    meters: { label: "Meters and mechanical, width", unit: "ft", type: "number", min: 0, max: 60, step: 1, value: 24, show: i => i.ground !== "both" },
+    // For plans that came from a drawing (plans: true): where the building stands, and the limits its checks use.
+    ...Drawn.INPUTS
   },
   compute(v, i) {
-    const plan = Drawn.read(i.drawn); if (plan) { const o = Drawn.concept(plan, v, scheme(i.scheme, v, i)); return { footprint: o.footprint, cores: o.cores, first_volume: o.first_volume, options: [o], checks: Drawn.verify(o, v) }; }
+    const plan = Drawn.read(i.drawn, i); if (plan) { const o = Drawn.concept(plan, v, scheme(i.scheme, v, i)); return { footprint: o.footprint, cores: o.cores, first_volume: o.first_volume, options: [o], checks: Drawn.verify(o, v, i) }; }
     const options = Object.keys(SCHEMES).map(k => scheme(k, v, i)).filter(q => (q.key !== "corner" || q.facts.packed || i.scheme === "corner") && (q.key !== "split" || q.facts.halves || i.scheme === "split")), o = options.find(q => q.key === i.scheme);
     return { footprint: o.footprint, cores: o.cores, first_volume: o.first_volume, options, checks: [...(i.drawn ? [{ rule: "Plans taken from a drawing", measured: "The file cannot be read", limit: "Plans of every floor, from the first to the last", ok: false, source: "Read the PDF again. The page places the building until then" }] : []), ...this.verify(o, v, i)] };
   },
@@ -376,4 +378,4 @@ ArYe.stage("concept", {
   }
 });
 // The controls that place the building do nothing while its plans come from a drawing.
-for (const [k, q] of Object.entries(ArYe.mods.concept.inputs)) if (q.type !== "hidden") { const show = q.show; q.show = (i, v) => !Drawn.read(i.drawn) && (!show || show(i, v)); }
+for (const [k, q] of Object.entries(ArYe.mods.concept.inputs)) if (q.type !== "hidden" && !q.plans) { const show = q.show; q.show = (i, v) => !Drawn.read(i.drawn) && (!show || show(i, v)); }

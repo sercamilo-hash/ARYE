@@ -183,7 +183,7 @@ const Engine={
  // What a person approved: the values read plus their own inputs.
  snap(t,values,inputs){return JSON.stringify({reads:Object.fromEntries(t.reads.filter(k=>k!=='zoning_lot'||values[k]).map(k=>[k,values[k]])),inputs:this.mine(t,inputs)})},
  // Which building is open and what the others look like are not decisions of the lot. Decisions a project never used are left out, so older approvals stay valid.
- mine(t,inputs){const o={...inputs[t.id]},no={lot:['now','masses'],pyrevit:[]}[t.id];if(no){for(const k of no)delete o[k];for(const k of['roles','plan','off'])if(o[k]&&!Object.keys(o[k]).length)delete o[k]}return o},
+ mine(t,inputs){const o={...inputs[t.id]};for(const[k,f]of Object.entries(ArYe.mods[t.id]?.inputs||{}))if(f.fresh&&o[k]===f.value)delete o[k];const no={lot:['now','masses'],pyrevit:[]}[t.id];if(no){for(const k of no)delete o[k];for(const k of['roles','plan','off'])if(o[k]&&!Object.keys(o[k]).length)delete o[k]}return o},
  status(t,values,inputs,approved){const a=approved[t.id];if(!a)return'draft';return a===this.snap(t,values,inputs)?'approved':'again'},
  changed(t,values,inputs,approved){const a=JSON.parse(approved[t.id]||'null');if(!a)return[];return t.reads.filter(k=>JSON.stringify(a.reads[k]??undefined)!==JSON.stringify(values[k]??undefined))},
  // Revit operations by id, and what changed since they were last sent.

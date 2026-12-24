@@ -1,7 +1,7 @@
 // Unit mix and floor area in one picture: what share each type takes, how big its units are, and what of the gross floor area counts.
 // Works for one building or for several together. Early on the deductions are a percentage; later, what the plans measure.
 const MixChart = (() => {
-  const T = ["studio", "br1", "br2", "br3"], LINES = [["shafts", 2, "Shafts and wet walls", "ZR 12-10"], ["amenity", 4, "Amenities", "ZR 23-231, up to 5%"], ["corridor", 3, "Corridor, 50%", "ZR 23-232"], ["mech", 4, "Mechanical", "ZR 12-10"], ["refuse", 0.5, "Refuse", "ZR 23-233"], ["bikes", 1.5, "Bikes", "ZR 25-80 and on"]], n = (x, d = 0) => U.n(x, d), sw = t => `<span class="sw" style="background:var(--${t})"></span>`;
+  const T = ["studio", "br1", "br2", "br3"], LINES = [["shafts", 2, "Shafts and wet walls", "ZR 12-10"], ["amenity", 4, "Amenities", "ZR 23-231, up to 5%"], ["corridor", 3, "Corridor", "ZR 23-232"], ["mech", 4, "Mechanical", "ZR 12-10"], ["refuse", 0.5, "Refuse", "ZR 23-233"], ["bikes", 1.5, "Bikes", "ZR 25-80 and on"]], n = (x, d = 0) => U.n(x, d), sw = t => `<span class="sw" style="background:var(--${t})"></span>`;
   // list: [{ R: result, i: inputs }]
   function read(list) {
     const L = list.map(({ R, i }) => {

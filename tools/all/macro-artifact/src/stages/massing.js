@@ -59,10 +59,12 @@ function massing(v, i) {
       const lo = v.setbacks.rear_low, to = v.setbacks.rear_to, yardOf = L => r3(depth - Math.max(...L.flatMap(f => f.ring.map(dist)))), under = lo ? floors.filter(f => f.z1 <= to + 1e-6) : [], over75 = lo ? floors.filter(f => f.z1 > to + 1e-6) : [];
       if (!(go.N > 0) && lo && !v.first_volume[0]?.rear && under.length && yard < v.setbacks.rear - E) { const a = yardOf(under), b = over75.length ? yardOf(over75) : null; add(`Rear yard up to ${U.n(to, 2)} ft high`, U.n(a, 2) + ' ft', U.n(lo, 2) + ' ft', a >= lo - E, SRC); if (b !== null) add(`Rear yard above ${U.n(to, 2)} ft`, U.n(b, 2) + ' ft', U.n(v.setbacks.rear, 2) + ' ft', b >= v.setbacks.rear - E, SRC); }
       else if (!(go.N > 0)) add('Rear yard', U.n(yard, 2) + ' ft', U.n(v.setbacks.rear, 2) + ' ft', yard >= v.setbacks.rear - E, SRC);
-      add('Every floor inside the lot', floors.filter(f => !within(f.ring, v.setbacks.ring || v.boundary.ring)).length + ' outside', 'None', floors.every(f => within(f.ring, v.setbacks.ring || v.boundary.ring)), 'Lot boundary');
+      const own = v.setbacks.ring || v.boundary.ring, whole = v.setbacks.whole?.ring, past = drawn && whole ? floors.filter(f => f.n > 1 && !within(f.ring, own)) : [], loose = past.filter(f => !within(f.ring, whole));
+      if (past.length && !loose.length && within(floors[0].ring, own)) { volume.forEach(q => { if (!within(q.ring, own)) q.over = true }); add('Floors over a lot that stays', `Floors ${past[0].n}-${past.at(-1).n}`, 'Inside the zoning lot, with an easement', null, 'The plans come from a drawing. Confirm the recorded easement and the structure') }
+      else add('Every floor inside the lot', floors.filter(f => !within(f.ring, v.setbacks.ring || v.boundary.ring)).length + ' outside', 'None', floors.every(f => within(f.ring, v.setbacks.ring || v.boundary.ring)), 'Lot boundary');
     } else add('Rear yard', 'Needs the lot boundary, which does not reach this stage', U.n(v.setbacks.rear, 2) + ' ft', null, SRC);
     const over = floors.filter((f, k) => k && !within(f.ring, floors[k - 1].ring));
-    add('Every floor stands on the floor below', over.length ? 'Floor ' + over.map(f => f.n).join(', ') + ' overhangs' : `${floors.length} floors compared`, 'No overhang', !over.length, 'Measured on the volume');
+    add('Every floor stands on the floor below', over.length ? 'Floor ' + over.map(f => f.n).join(', ') + ' overhangs' : `${floors.length} floors compared`, 'No overhang', !over.length || (over.every(f => volume.some(q => q.over && q.from === f.n)) ? null : false), 'Measured on the volume');
     const wrong = floors.filter(f => f.laid && Math.abs(f.gross - f.said) > 1);
     if (wrong.length) add('Floor area matches Blocking', wrong.length + ' floors differ', 'Within 1 sf', false, 'Measured on the outline');
     const open = floors.filter(f => !f.laid); if (open.length) add('Floors without a unit layout', open.map(f => f.n).join(', '), 'Lobby and common floors only', null, 'A person confirms what they hold');
@@ -73,7 +75,7 @@ function massing(v, i) {
   // Dormer area floor by floor: what each dormer adds in front of the setback line.
   const by_floor = floors.map(f => { const list = (f.bumps || []).map(q => ({ id: q.id, area: r3(q.w * q.d), w: q.w, d: q.d })), dormer = r3(list.reduce((a, q) => a + q.area, 0)); return { n: f.n, z1: f.z1, gross: r3(f.gross), dormer, zfa: r3(f.gross * counted / 100), list }; }), dormer = r3(by_floor.reduce((a, f) => a + f.dormer, 0));
   // The same floors with their real deductions, measured on the unit plans.
-  const deduct = v.units && !gaps ? Deduct.measure(v, v.area_share?.low) : null;
+  const deduct = v.units && !gaps ? Deduct.measure(v, v.area_share?.low, i) : null;
   if (deduct && v.setbacks.zfa != null) { const lim = v.setbacks.zfa, z = deduct.total.zfa; add('Zoning floor area measured from the layouts', `${U.n(z)} sf (${U.n(deduct.share, 1)}% of the gross)`, `${U.n(lim)} sf. ${U.n(counted, 1)}% is used until now`, z <= lim + 1 && Math.abs(deduct.share - counted) < 2 ? true : null, 'Wet walls, corridor, laundry, trash and amenities measured on the plans. ZR 12-10, 23-231, 23-232, 23-233, to verify') }
   return { volume, levels, checks, hold, by_floor, deduct, sum: { dormer, gross: r3(gross), zfa, height, floors: floors.length } };
 }
@@ -154,7 +156,13 @@ function section(v, out, width) {
 const span = l => { const o = []; for (const n of l) { const q = o.at(-1); if (q && q[1] === n - 1) q[1] = n; else o.push([n, n]) } return o.map(q => q[0] === q[1] ? q[0] : q.join('-')).join(', ') };
 ArYe.stage('massing', {
   intro: 'Push and pull the building until it works. The page stacks the floors, measures them against the permitted envelope and lists the Revit levels.',
+  // The rates of the deductions. fresh = a value newer than some saved projects: at its first value it does not ask to approve again.
   inputs: {
+    hall: { label: 'Corridor that does not count', unit: '%', type: 'number', min: 0, max: 100, step: 5, value: 50, fresh: true },
+    hall3: { label: 'The same, where it ends at a home of 3 bedrooms', unit: '%', type: 'number', min: 0, max: 100, step: 5, value: 100, fresh: true, show: (i, v) => !!v.units?.floors.some(f => f.drawn) },
+    laundry: { label: 'Laundry closet of a unit, washer and dryer', unit: 'sf', type: 'number', min: 0, max: 30, step: 0.5, value: 8, fresh: true, show: (i, v) => !!v.units?.floors.some(f => f.drawn) },
+    trash: { label: 'Trash, for each unit', unit: 'sf', type: 'number', min: 0, max: 12, step: 0.5, value: 3, fresh: true },
+    common: { label: 'Amenities, most that does not count', unit: '%', type: 'number', min: 0, max: 10, step: 0.5, value: 5, fresh: true }
   },
   compute: massing,
   // Level ids follow the floor number, so apply_stage.py finds the level of any unit.

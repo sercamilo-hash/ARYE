@@ -26,16 +26,35 @@ def draw(path, says=NET, street="bottom"):
     rect((5, 8, 9, 3), NAVY); word(5.3, 10.6, "UNIT A", WHITE); word(8, 10.1, "1BR", WHITE); word(11, 10.6, f"{says} SF net", WHITE); doc.save(path)
 
 
-def read(t, *a, **k):
-    p, o = os.path.join(t, "a.pdf"), os.path.join(t, "o.json"); draw(p, *a, **k)
+def draw_color(path, says=NET, street="bottom"):
+    """The same floor in the second style: units in the colour of their type, and gaps painted white over the walls."""
+    doc = pymupdf.open(); g = doc.new_page(width=900, height=700); P = lambda x, y: pymupdf.Point(60 + x * S, 640 - y * S)
+    ink, wet, tag, pale, step = (.122, .165, .216), (.561, .639, .722), (.11, .239, .388), (.86, .92, .97), (.945,) * 3
+    def rect(q, fill=None, line=None, w=0.5, quad=False):
+        x, y, a, b = q; s = g.new_shape(); r = pymupdf.Rect(P(x, y), P(x + a, y + b)).normalize(); s.draw_quad(r.quad) if quad else s.draw_rect(r); s.finish(fill=fill, color=line, width=w); s.commit()
+    def path_(pts, w, c=ink):
+        s = g.new_shape(); s.draw_polyline([P(*p) for p in pts]); s.finish(color=c, width=w, closePath=False); s.commit()
+    def word(x, y, t, c=ink): g.insert_text(P(x, y), t, fontsize=5, color=c)
+    rect((0, 0, 30, 40), ink); rect(UNIT, pale); rect((1, 22, 14, 6), WHITE); rect((1, 29, 14, 10), WHITE); rect((16, 22, 13, 8), step); rect((16, 31, 7, 8), WHITE)
+    word(3, 25, "CORRIDOR"); word(3, 34, "STORAGE"); word(18, 26, "SCISSOR STAIR"); word(17, 35, "ELEV. 1")
+    rect((15, 1, .3, 20), ink); rect((15.3, 13, 7, .3), ink); rect((22.3, 13, .3, 8), ink); rect((15.3, 20, 7, 1), wet); word(4, 12, "LIVING / KITCHEN"); word(20, 5, "BEDROOM"); word(16, 16, "BATH")
+    rect((15, 7, .3, 3), WHITE); rect((22.3, 15, .3, 3), WHITE)   # the openings are painted over whole walls
+    for h, t, c in (((15.15, 7), (18.15, 7), (15.15, 10)), ((22.45, 15), (25.45, 15), (22.45, 18)), ((8, 21.5), (8, 18.5), (11, 21.5))):
+        path_([h, t], 2.16); path_([(h[0] + (t[0] - h[0]) * math.cos(k * math.pi / 60) + (c[0] - h[0]) * math.sin(k * math.pi / 60), h[1] + (t[1] - h[1]) * math.cos(k * math.pi / 60) + (c[1] - h[1]) * math.sin(k * math.pi / 60)) for k in range(31)], .54)
+    rect((4, .2, 6, .6), None, ink, 1, True); rect((20, .2, 5, .6), None, ink, 1, True); path_([(2, 3), (7, 3), (7, 6), (2, 6), (2, 3)], .5, (.435, .467, .502))
+    rect((5, 8, 9, 3), tag); word(5.3, 10.6, "UNIT A", WHITE); word(8, 10.1, "1BR", WHITE); word(11, 10.6, f"{says} SF net", WHITE); doc.save(path)
+
+
+def read(t, *a, how=draw, **k):
+    p, o = os.path.join(t, "a.pdf"), os.path.join(t, "o.json"); how(p, *a, **k)
     r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "read_drawing.py"), p, o, "1:1-3", "--street", k.get("street", "bottom"), "--use", "storage=amenity"], capture_output=True, text=True)
     return r, json.load(open(o))["floors"][0] if r.returncode == 0 else None
 
 
 near = lambda a, b, e=.15: abs(a - b) <= e
 with tempfile.TemporaryDirectory() as t:
-    for street in ("bottom", "right"):
-        r, F = read(t, street=street); assert F, r.stderr; u = F["units"][0]
+    for street, how in (("bottom", draw), ("right", draw), ("bottom", draw_color)):
+        r, F = read(t, street=street, how=how); assert F, r.stderr; u = F["units"][0]
         assert (F["from"], F["to"]) == (1, 3) and near(F["gross"], 1200, .5), F["gross"]
         assert "Every unit has the area of its label" in r.stdout, r.stdout
         assert (u["id"], u["type"]) == ("A", "br1") and near(u["net"], NET, 1) and u["sides"][0] == "S", u["net"]
@@ -47,5 +66,6 @@ with tempfile.TemporaryDirectory() as t:
         assert [c["kind"] for c in F["cores"]] == ["stair", "lift"] and near(F["corridor"][0]["net"], 84, 1), (F["cores"], F["corridor"], F["rooms"])
         assert [(q["name"], q["use"]) for q in F["rooms"]] == [("Storage", "amenity")]
         assert {w["kind"] for w in F["walls"]} == {"core", "corridor", "unit"} or {w["kind"] for w in F["walls"]} == {"core", "corridor"}
-    r, F = read(t, says=700); assert r.returncode and "Unit A" in r.stderr, "a label that does not match its shape has to stop"
+    for how in (draw, draw_color):
+        r, F = read(t, says=700, how=how); assert r.returncode and "Unit A" in r.stderr, "a label that does not match its shape has to stop"
 print("read_drawing: ok")

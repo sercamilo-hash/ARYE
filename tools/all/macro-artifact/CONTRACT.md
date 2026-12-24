@@ -131,6 +131,10 @@ The starting project is invented and says so. No real address, BBL, client or pr
 ## Plans taken from a PDF
 - `tools/all/read-drawing` turns the plan sheets of an office PDF into one JSON (`arye-drawn/1`: outline, cores, corridor, rooms, units with their walls, doors and windows, in feet from the street corner). It goes in `inputs.concept.drawn`, with `at` = where the building stands on the lot.
 - `src/lib/drawn.js` reads it once (`Drawn.read`) and gives Concept, Blocking and later stages the same values they make by themselves, plus `outline` on units and rooms. No stage moves a wall. A plan that cannot be read, or one outside the lot, is a failed check. The ground floor is always a floor of its own, because its height is.
+- Upper floors of a drawing may go over a lot of the zoning lot whose building stays. `setbacks.whole` (`ring`, `area`, `stays`) carries that zoning lot; Concept measures the cantilever, Massing marks the volume `over`, and a person confirms the easement. The ground floor never may.
+- For a drawn building on a corner, Concept checks the light behind instead of a rear yard, one setback for each street, and the floor size of a tower. Deductions take 8 sf for each laundry closet, and all of a corridor that ends at a home of 3 bedrooms (ZR 23-232).
+- What a person can change on a drawing is in `Drawn.INPUTS` (`plans: true`): its place on the lot and the limits of its checks. The rates of the deductions are inputs of Massing. `fresh: true` marks an input newer than saved projects: at its first value it does not ask to approve the stage again.
+- `inputs.lot.plan.wide` and `.deep` hold the front and depth of the survey, by street, within 10% of the city (`ZoningLot.survey`).
 - Later stages read walls and rooms from `units.floors[]`, never from the drawing again. "Design it here instead" (`data-undraw`) clears `drawn`.
 - A building with no room for 40 ft beside one that stays on the zoning lot stands against it (`against`), and the check of the distance says to verify. Lot coverage counts only the ground of the lots that stay (`foot`, typed or from the city).
 

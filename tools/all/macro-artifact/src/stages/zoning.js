@@ -203,6 +203,8 @@ ArYe.stage("zoning", {
     const need = Z.rows.filter(r => r.status === "review"), miss = Z.rows.filter(r => r.status === "missing"), names = q => q.slice(0, 3).map(r => r.title.toLowerCase()).join(", ") + (q.length > 3 ? ` and ${q.length - 3} more` : "");
     // Permitted ZFA and every lot side, so Concept and Massing measure each street, not only the first one. need = yard on that side.
     s.zfa = zfa; s.far = o.far; if (Z.eligible) s.cover = { share: Z.cover, area: r3(cap), alone: !D || D.plots.length < 2 }; if (D) s.own = { zfa, area: D.now.area, name: D.now.name, share: D.now.share };
+    // The whole zoning lot, when a building stays on part of it: upper floors may go over that lot, and it gives light behind.
+    if (D && v.zoning_lot?.lots?.some(p => p.built)) s.whole = { ring: v.zoning_lot.ring, area: v.lot_area, stays: v.zoning_lot.lots.filter(p => p.built).map(p => ({ no: p.no, ring: p.ring })) };
     // Tower: the rule and whether this project uses it. was = the ordinary height limit.
     const T = ZR.tower(Z.district, Z.close > 0), tower = T.can && i.tower === "yes", max = tower ? Math.max(o.max_height, i.tower_height) : o.max_height;
     s.tower = { ...T, on: tower, was: o.max_height, most: i.tower_height }; if (tower) s.floor_plate.upper = Math.min(s.floor_plate.upper, r3(v.lot_area * 0.65));

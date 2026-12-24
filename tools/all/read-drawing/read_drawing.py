@@ -14,13 +14,18 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.affinity import translate
 from shapely.ops import unary_union
 
-# What each fill means on these sheets.
-WALL, WHITE, WET, GLASS, LABEL = (.227, .227, .227), (1, 1, 1), (.663, .737, .796), (.851, .937, 1), (.122, .227, .373)
+# What each colour means on these sheets. The office has two styles; the colour of the unit labels tells which one a sheet is in.
+# white: units are white, windows and doors are gaps in the walls. color: units have the colour of their type, and gaps are painted over the walls.
+WHITE = (1, 1, 1)
+STYLES = {
+    "white": {"wall": (.227, .227, .227), "wet": (.663, .737, .796), "glass": (.851, .937, 1), "label": (.122, .227, .373), "ink": [(0, 0, 0)], "arc": .4, "leaf": 1.5, "soft": (.467, .467, .467)},
+    "color": {"wall": (.122, .165, .216), "wet": (.561, .639, .722), "glass": None, "label": (.11, .239, .388), "ink": [(.122, .165, .216), (.776, .157, .157)], "arc": .54, "leaf": 2.16, "soft": (.435, .467, .502), "stair": (.945, .945, .945)},
+}
 TYPES = {"studio": "studio", "1br": "br1", "2br": "br2", "3br": "br3"}
-USE = [("recreation", "amenity"), ("lounge", "amenity"), ("laundry", "amenity"), ("meter", "mech"), ("mechanical", "mech")]
-KIND = [("bed", "bed"), ("bath", "bath"), ("living", "live"), ("closet", "closet"), ("coat", "closet"), ("w/d", "closet"), ("linen", "closet")]
+USE = [("recreation", "amenity"), ("lounge", "amenity"), ("laundry", "amenity"), ("meter", "mech"), ("mechanical", "mech"), ("service", "mech"), ("amenities", "amenity"), ("bikes", "amenity"), ("wc", "amenity")]
+KIND = [("bed", "bed"), ("bath", "bath"), ("living", "live"), ("closet", "closet"), ("coat", "closet"), ("w/d", "closet"), ("linen", "closet"), ("laundry", "closet"), ("storage", "closet"), ("library", "live")]
 r2 = lambda x: round(x + 0.0, 2)
-same = lambda c, v: c is not None and all(abs(a - b) < .03 for a, b in zip(c, v))
+same = lambda c, v: c is not None and all(abs(a - b) < .012 for a, b in zip(c, v))
 
 
 def shape(items, at):
@@ -132,31 +137,40 @@ def read(page, scale, street, origin=None, use=()):
         for i in g["items"]:
             pts += [i[1], i[2]] if i[0] == "l" else [i[1].tl, i[1].tr, i[1].br, i[1].bl] if i[0] == "re" else [i[1].ul, i[1].ur, i[1].lr, i[1].ll] if i[0] == "qu" else [i[1], i[4]] if i[0] == "c" else []
         D.append((g, [at(p) for p in pts]))
+    # Exact match: the greys and navies of the two styles are close to each other.
+    kind = lambda st: sum(1 for g, p in D if g.get("fill") and same(g["fill"], st["label"])) + sum(1 for g, p in D if g.get("fill") and same(g["fill"], st["wall"]))
+    style = max(STYLES, key=lambda k: kind(STYLES[k])); st = STYLES[style]; WALL, WET, GLASS, LABEL = st["wall"], st["wet"], st["glass"], st["label"]; painted = style == "color"
+    ink = lambda g: g.get("color") and any(same(g["color"], c) for c in st["ink"])
     fill = lambda c, least=0: [(n, q) for n, (g, p) in enumerate(D) if g.get("fill") and same(g["fill"], c) and len(p) > 2 for q in [shape(g["items"], at)] if q.area > least]
     dark = fill(WALL); out = max((q for _, q in dark), key=lambda q: q.area); b = out.bounds; ox, oy = origin or (b[0], b[1])
     text = [(t, z, Point(at((x, y)))) for t, z, x, y in lines_of(page)]
     inside = lambda g: [(t, z) for t, z, p in text if g.buffer(.1).contains(p)]
     whites, tags = fill(WHITE, 18), [q for _, q in fill(LABEL)]
-    lift = [q for n, q in whites if any(same(g.get("color"), (0, 0, 0)) and g.get("width") and abs(Polygon(p).area - q.area) < .1 and Polygon(p).centroid.distance(q.centroid) < .1 for g, p in D if "s" in g["type"] and len(p) == 4)]
+    lift = [q for n, q in whites if not painted and any(same(g.get("color"), (0, 0, 0)) and g.get("width") and abs(Polygon(p).area - q.area) < .1 and Polygon(p).centroid.distance(q.centroid) < .1 for g, p in D if "s" in g["type"] and len(p) == 4)]
+    if painted:
+        lift = [q for n, q in whites if any(p.within(q) and s.startswith("ELEV.") for s, _, p in text)]
     named = []  # a unit = the white shape whose label, in the navy box, was written over it
     for t in tags:
         L = [s for s, _, p in text if t.contains(p)]; m = re.search(r"UNIT (\w+)", " ".join(L)); k = re.search(r"(Studio|\dBR)", " ".join(L)); a = re.search(r"([\d,]+) SF net", " ".join(L))
         named.append((m[1], TYPES[k[1].lower()], int(a[1].replace(",", "")), t))
+    if painted:  # a unit has the colour of its type: any light fill inside the building can be one
+        body = [(n, q) for n, (g, p) in enumerate(D) if g.get("fill") and len(p) > 2 and min(g["fill"]) > .8 and not same(g["fill"], WHITE) for q in [shape(g["items"], at)] if q.area > 18 and q.within(out.buffer(.1))]
     units, used = [], set()
     for name, kind, says, t in named:
-        near = [(n, q) for n, q in whites if n not in used and abs(q.area - says) < 4 and q.buffer(1).contains(t.centroid)]
+        near = [(n, q) for n, q in (body if painted else whites) if n not in used and abs(q.area - says) < 4 and q.buffer(1).contains(t.centroid)]
         if len(near) != 1:
             sys.exit(f"Unit {name}: {len(near)} shapes of {says} sf under its label")
         used.add(near[0][0]); units.append((name, kind, says, near[0][1], near[0][0]))
     U = unary_union([u[3] for u in units]); rest = [(n, q) for n, q in whites if n not in used and not any(q.equals_exact(l, .1) for l in lift)]
-    other = [(n, Polygon(p).buffer(0), g["fill"]) for n, (g, p) in enumerate(D) if g.get("fill") and len(p) > 2 and not any(same(g["fill"], c) for c in (WALL, WHITE, WET, GLASS, LABEL)) and max(g["fill"]) > .5 and Polygon(p).area > 18]
+    other = [(n, Polygon(p).buffer(0), g["fill"]) for n, (g, p) in enumerate(D) if g.get("fill") and len(p) > 2 and not any(c and same(g["fill"], c) for c in (WALL, WHITE, WET, GLASS, LABEL)) and max(g["fill"]) > .5 and Polygon(p).area > 18 and Polygon(p).buffer(0).within(out.buffer(.1))]
     walls0 = unary_union([q for _, q in dark if q.area < out.area - 1 and q.within(out.buffer(.2))])
-    big = lambda t: re.search("STAIR|ELEV|REFUSE|CORRIDOR|HALL|STORAGE|LOBBY|RECREATION|LOUNGE|EXIT|BIKES|LAUNDRY|METER|OFFICE|STORE|MECH", t)
+    paint = {n: c for n, _, c in other}; rest = [(n, q) for n, q in rest if not painted or any(q.contains(p) for _, _, p in text)]  # a white with no name is the gap of a door
+    big = lambda t: re.search("STAIR|ELEV|REFUSE|CORRIDOR|HALL|STORAGE|LOBBY|RECREATION|LOUNGE|EXIT|BIKES|LAUNDRY|METER|OFFICE|STORE|MECH|RETAIL|AMENITIES|WC|SERVICE", t)
     spaces, over = [], unary_union([])
     for n, q in sorted([(n, q) for n, q, _ in other] + rest, key=lambda s: -s[0]):  # the last one painted is the one seen
         q = polygons(q.difference(over).difference(U)); over = unary_union([over, *q])
         for g in q:
-            L = [t for t, z in inside(g) if big(t)]
+            L = ["STAIR"] if painted and n in paint and same(paint[n], st["stair"]) else [t for t, z in inside(g) if big(t) and not (painted and re.search("^ELEV\\.|^STAIR|^SCISSOR", t))][:3]
             if g.area > 12:
                 spaces.append([L, g])
     # Whites that touch and are open to each other are one corridor.
@@ -164,30 +178,35 @@ def read(page, scale, street, origin=None, use=()):
     corridor = polygons(unary_union([s[1].buffer(.62, join_style="mitre") for s in hall]).buffer(-.62, join_style="mitre").difference(unary_union([U, *[s[1] for s in spaces], *lift]))) if hall else []
     clean = lambda g: [[r2(x - ox), r2(y - oy)] for x, y in list(g.simplify(.02).exterior.coords)[:-1]][:: 1 if g.exterior.is_ccw else -1]
     seg = lambda p: [r2(p[0][0] - ox), r2(p[0][1] - oy), r2(p[-1][0] - ox), r2(p[-1][1] - oy)]
-    F = {"ring": clean(out), "gross": r2(out.area)}; stairs = [g for L, g in spaces if "STAIR" in " ".join(L)]; rooms = [(" ".join(L), g) for L, g in spaces if g not in stairs]
+    F = {"ring": clean(out), "gross": r2(out.area)}; stairs = [g for L, g in spaces if (L == ["STAIR"] if painted else "STAIR" in " ".join(L))]; rooms = [(" ".join(L), g) for L, g in spaces if g not in stairs]
     square = lambda g, w: box(g.bounds[0] - w, g.bounds[1] - w, g.bounds[2] + w, g.bounds[3] + w)
     units.sort(key=lambda u: u[4]); corridor = [g for g in corridor if g.area > 12]
     lines = outlines([*[u[3] for u in units], *corridor, *[g for _, g in rooms]], [square(g, .5) for g in [*stairs, *lift]], out, [*stairs, *lift]); hx = lambda q: [r2(q.bounds[0] - ox), r2(q.bounds[1] - oy), r2(q.bounds[2] - q.bounds[0]), r2(q.bounds[3] - q.bounds[1])]
     F["cores"] = [{"kind": k, "box": hx(square(g, .5))} for k, L in (("stair", stairs), ("lift", lift)) for g in L]
     F["corridor"] = [{"ring": clean(g), "outline": clean(lines[len(units) + k]), "net": r2(g.area)} for k, g in enumerate(corridor)]
     F["rooms"] = [{"name": re.sub(r"\s*,\s*", ", ", t).capitalize(), "use": next((u for w, u in [*use, *USE] if w in t.lower()), ""), "ring": clean(g), "outline": clean(lines[len(units) + len(corridor) + k]), "net": r2(g.area)} for k, (t, g) in enumerate(rooms)]
-    wet, glass = [q for _, q in fill(WET)], [q for _, q in fill(GLASS)]
-    arcs = [(g, p) for g, p in D if g["type"] == "s" and same(g.get("color"), (0, 0, 0)) and len(p) > 20 and abs((g["width"] or 0) - .4) < .1]
-    leaves = [p for g, p in D if g["type"] == "s" and same(g.get("color"), (0, 0, 0)) and len(p) == 2 and abs((g["width"] or 0) - 1.5) < .1]
-    slides = [p for g, p in D if g["type"] == "s" and same(g.get("color"), (0, 0, 0)) and len(p) == 2 and abs((g["width"] or 0) - .9) < .05]
+    wet = [q for _, q in fill(WET)]
+    glass = [q for _, q in fill(GLASS)] if GLASS else [Polygon(p).buffer(0) for g, p in D if g["type"] == "s" and g["items"][0][0] == "qu" and ink(g) and abs((g["width"] or 0) - 1) < .05 and Polygon(p).within(out.buffer(.1))]
+    arcs = [(g, p) for g, p in D if g["type"] == "s" and ink(g) and len(p) > 20 and abs((g["width"] or 0) - st["arc"]) < .05]
+    leaves = [p for g, p in D if g["type"] == "s" and ink(g) and len(p) == 2 and abs((g["width"] or 0) - st["leaf"]) < .1]
+    middle = lambda p: (lambda a, b, c, d: [((a[0] + d[0]) / 2, (a[1] + d[1]) / 2), ((b[0] + c[0]) / 2, (b[1] + c[1]) / 2)] if Point(a).distance(Point(b)) > Point(b).distance(Point(c)) else [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ((c[0] + d[0]) / 2, (c[1] + d[1]) / 2)])(p[0], p[1], p[2], p[3])
+    slides = [middle(p) for g, p in D if g["type"] == "s" and ink(g) and g["items"][0][0] == "qu" and abs((g["width"] or 0) - .6) < .05] if painted else [p for g, p in D if g["type"] == "s" and same(g.get("color"), (0, 0, 0)) and len(p) == 2 and abs((g["width"] or 0) - .9) < .05]
     doors = []
     for g, p in arcs:
         c = LineString(p); leaf = min(leaves, key=lambda l: min(Point(l[0]).distance(c), Point(l[1]).distance(c)) + abs(LineString(l).length - ((p[0][0] - p[-1][0]) ** 2 + (p[0][1] - p[-1][1]) ** 2) ** .5 / 2 ** .5))
         tip, hinge = sorted(leaf, key=lambda q: min(Point(q).distance(Point(p[0])), Point(q).distance(Point(p[-1])))); shut = max((p[0], p[-1]), key=lambda q: Point(q).distance(Point(tip)))
         doors.append((hinge, tip, shut))
-    soft = [LineString(p).bounds for g, p in D if g["type"] == "s" and g.get("color") and same(g["color"], (.467, .467, .467)) and len(p) > 1]
+    # The gaps painted white over a wall, where there is a door or a closet front.
+    marks = [LineString([a, c]) for a, _, c in doors] + [LineString(p) for p in slides]
+    gaps = unary_union([q for _, q in fill(WHITE) if q.area < 6 and any(q.buffer(.12).intersection(m).length > .7 * m.length for m in marks)]).buffer(.03, join_style="mitre") if painted else Polygon()
+    soft = [LineString(p).bounds for g, p in D if g["type"] == "s" and g.get("color") and same(g["color"], st["soft"]) and len(p) > 1]
     halls = unary_union([*corridor, *[g for t, g in rooms if "LOBBY" in t]]); F["units"], P = [], []
     for (name, kind, says, q, n), line in zip(units, lines):
-        W = unary_union([d for k, d in dark if d.intersection(q).area > .5 * d.area and d.area < out.area - 1]).intersection(q); T = [(s, p) for s, z, p in text if q.contains(p) and not any(t.contains(p) for t in tags) and any(w in s.lower() for w, _ in KIND)]
+        W = unary_union([d for k, d in dark if d.intersection(q).area > .5 * d.area and d.area < out.area - 1]).intersection(q); W = W.difference(gaps) if painted else W; T = [(s, p) for s, z, p in text if q.contains(p) and not any(t.contains(p) for t in tags) and any(w in s.lower() for w, _ in KIND)]
         own = [d for d in doors if q.buffer(.3).contains(Point(d[1]))]; shut = [p for p in slides if q.contains(LineString(p))]
         # Rooms: what is left between the walls once every opening, a door or a closet front, is shut.
         stop = [LineString([a, c]).buffer(.19, cap_style="flat") for a, _, c in own] + [LineString(p).buffer(.16, cap_style="square") for p in shut]
-        parts = polygons(q.difference(unary_union([W, *stop, *[w for w in wet if q.intersects(w)]]).buffer(.03, join_style="mitre")).buffer(-.12, join_style="mitre").buffer(.15, join_style="mitre")); R = []
+        parts = [g for p in polygons(q.difference(unary_union([W, *stop, *[w for w in wet if q.intersects(w)]]).buffer(.03, join_style="mitre")).buffer(-.12, join_style="mitre")) for g in polygons(p.buffer(.15, join_style="mitre"))]; R = []  # each piece on its own: two rooms that meet at a corner stay two
         for g in sorted(parts, key=lambda g: -g.area):
             L = [s for s, p in T if g.buffer(.05).contains(p)]
             if not L and g.area < 6:
