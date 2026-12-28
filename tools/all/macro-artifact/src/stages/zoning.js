@@ -200,6 +200,11 @@ ArYe.stage("zoning", {
     const deep = o.rear_low ? buildable(v.boundary, { ...s, rear: o.rear_low }, false) : null, low = buildable(v.boundary, s, false), high = buildable(v.boundary, s, true), D = Z.deal, zfa = r3(D ? D.own : Z.zfa), tall = o.max_height > o.base_height, cap = D ? Math.max(0, Z.cover * v.lot_area - D.foot) * D.now.share / 100 : Z.cover * v.lot_area;
     // Largest floor the yards and the lot coverage allow, in sf. Feasibility does not read the boundary, so it gets this from here.
     s.floor_plate = { base: low ? r3(Math.min(area(low), cap)) : 0, upper: high ? r3(Math.min(area(high), cap)) : 0, ...(high && tall && o.upper > 0 ? { dormer: r3(Math.max(0, Math.min((high[1][0] - high[0][0]) * 0.4 * o.upper, cap - area(high)))) } : {}), ...(deep ? { low: r3(Math.min(area(deep), cap)) } : {}) };
+    // On a narrow lot at an angle to its street no straight building fits: the rectangle for it is under 20 ft wide
+    // or deep. The floor is then measured on the lot itself, less its yards.
+    const real = above => { const at = new Set(v.boundary.streets.map(t => t.edge)), Y = v.boundary.ring.map(p => p[1]), P = Outline.lot(v.boundary, (Math.min(...Y) + Math.max(...Y)) / 2, k => at.has(k) ? s.front + (above ? s.upper : 0) : ArYe.site.side(v.boundary.ring, k) === "N" ? s.rear : s.side, []); return P.length ? r3(Math.min(Outline.area(P), cap)) : 0; };
+    const slim = r => !r || r[1][0] - r[0][0] < 20 || r[2][1] - r[1][1] < 20;
+    if (slim(low)) for (const [k, above] of [["base", false], ["upper", true]]) { const q = real(above); if (q > 2 * s.floor_plate[k]) { s.floor_plate[k] = q; s.floor_plate.angled = true; } }
     const need = Z.rows.filter(r => r.status === "review"), miss = Z.rows.filter(r => r.status === "missing"), names = q => q.slice(0, 3).map(r => r.title.toLowerCase()).join(", ") + (q.length > 3 ? ` and ${q.length - 3} more` : "");
     // Permitted ZFA and every lot side, so Concept and Massing measure each street, not only the first one. need = yard on that side.
     s.zfa = zfa; s.far = o.far; if (Z.eligible) s.cover = { share: Z.cover, area: r3(cap), alone: !D || D.plots.length < 2 }; if (D) s.own = { zfa, area: D.now.area, name: D.now.name, share: D.now.share };
@@ -218,7 +223,7 @@ ArYe.stage("zoning", {
         ...(Z.stale.length ? [{ rule: "Values typed by hand belong to this lot", measured: `Not used: ${Z.stale.join(", ")}`, limit: "Same lot and district", ok: false, source: "Typed for another lot" }] : []),
         { rule: "FAR agrees with the city record", measured: String(o.far), limit: String((i.program === "Market" ? v.record?.ResidFAR : v.record?.AffResFAR) || "not in the record"), ok: v.record?.AffResFAR && !i.rezoning && Z.parts.length === 1 && Z.parts[0].name === v.record.ZoneDist1 ? Math.abs(o.far - (i.program === "Market" ? v.record.ResidFAR : v.record.AffResFAR)) < 0.006 || (i.typed?.far && o.far < (i.program === "Market" ? v.record.ResidFAR : v.record.AffResFAR) ? null : false) : null, source: "ZR 23-22 and the city record" },
         { rule: "Base is not higher than the maximum height", measured: ft(o.base_height), limit: ft(o.max_height), ok: o.base_height <= o.max_height, source: "ZR 23-432" },
-        { rule: "Yards leave room to build", measured: `${U.n(s.floor_plate.base)} sf per floor in the base, ${tall ? U.n(s.floor_plate.upper) + " sf above" : "no floors above"}`, limit: "More than 0 sf", ok: !!low && (!!high || !tall), source: "Measured on the boundary, ZR 23-342 and 23-362" }
+        { rule: "Yards leave room to build", measured: `${U.n(s.floor_plate.base)} sf per floor in the base, ${tall ? U.n(s.floor_plate.upper) + " sf above" : "no floors above"}`, limit: "More than 0 sf", ok: s.floor_plate.angled ? null : !!low && (!!high || !tall), source: s.floor_plate.angled ? "Measured on the lot less its yards. A straight building does not fit: the plan has to follow the lot" : "Measured on the boundary, ZR 23-342 and 23-362" }
       ]
     };
   },

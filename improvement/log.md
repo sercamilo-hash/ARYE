@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-28T18:50Z
+Last round: 2026-12-28T23:55Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -66,3 +66,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L58 | A drawing can be right where the page's own rules say no: upper floors over a neighbor of the same zoning lot, no rear yard at a corner, a whole corridor deducted. The page measures what is special and asks a person, it does not fail it or stay silent. | Third project from a PDF, 2026-12-24 | code | 1 | testing |
 | L59 | A new kind of project can be right and still slow: rooms read from a drawing were measured again in four stages, 2 seconds for each change. Time every project before a delivery, not only its figures. | Review of all projects, 2026-12-24 | code | 1 | testing |
 | L60 | A project can arrive at three depths: every floor drawn, some floors drawn, or floor areas only. Say which one it is and leave what has no plan as "not measured", never as a failure and never as invented units. And a unit without windows after reading a PDF is a reading error until the sheet says otherwise. | Four projects added, 2026-12-28 | code | 1 | testing |
+| L61 | Compare the first numbers of every new lot with the office sheet, even when the project has no building yet. A narrow lot at an angle showed a floor area 20 times too small that no earlier lot had shown. A correction like this stays inside the case that fails: the wide version changed two older projects. | One lot study added, 2026-12-28 | code | 1 | testing |

@@ -1105,5 +1105,34 @@
   "change": "Use the value of the rules stage everywhere.",
   "state": "proposed",
   "why": "Needs a decision on the office minimum"
+ },
+ {
+  "id": "C112",
+  "round": 20,
+  "critic": "page",
+  "where": "Zoning analysis",
+  "what": "On a narrow lot at an angle to its street the floor was measured on a sliver of the lot, 20 times too small.",
+  "change": "Measure the lot itself less its yards when no straight building fits.",
+  "state": "applied"
+ },
+ {
+  "id": "C113",
+  "round": 20,
+  "critic": "page",
+  "where": "Massing",
+  "what": "A project with floor areas only still says in red that it has 0 stairs.",
+  "change": "Say No plans yet, as the checks do.",
+  "state": "proposed",
+  "why": "Next round"
+ },
+ {
+  "id": "C114",
+  "round": 20,
+  "critic": "page",
+  "where": "Feasibility study",
+  "what": "On a lot at an angle the study model is a thin tower, not the shape of the lot.",
+  "change": "Draw the lot less its yards.",
+  "state": "proposed",
+  "why": "Next round"
  }
 ]
