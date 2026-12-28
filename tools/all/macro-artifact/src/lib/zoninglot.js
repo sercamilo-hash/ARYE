@@ -9,8 +9,8 @@ const ZoningLot = (() => {
   // Closest distance between two outlines that do not cross.
   const apart = (A, B) => { let d = 1 / 0; for (const [P, Q] of [[A, B], [B, A]]) for (const p of P) { if (inside(p, Q)) return 0; Q.forEach((a, k) => { d = Math.min(d, gapTo(p, a, next(Q, k))); }); } return d; };
   // The sides of a piece of land that lie on a street of the whole lot.
-  function streets(ring, whole, list) {
-    const out = []; ring.forEach((a, k) => { const b = next(ring, k), l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 5) return; const t = list.find(s => { const p = whole[s.edge], q = next(whole, s.edge), L = Math.hypot(q[0] - p[0], q[1] - p[1]); return ((b[0] - a[0]) * (q[0] - p[0]) + (b[1] - a[1]) * (q[1] - p[1])) / l / L > 0.98 && gapTo([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], p, q) < 1.5; }); if (t) out.push({ l, s: { ...t, edge: k } }); });
+  function streets(ring, whole, list, near = 1.5) {
+    const out = []; ring.forEach((a, k) => { const b = next(ring, k), l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 5) return; const t = list.find(s => { const p = whole[s.edge], q = next(whole, s.edge), L = Math.hypot(q[0] - p[0], q[1] - p[1]); return ((b[0] - a[0]) * (q[0] - p[0]) + (b[1] - a[1]) * (q[1] - p[1])) / l / L > 0.98 && gapTo([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], p, q) < near; }); if (t) out.push({ l, s: { ...t, edge: k } }); });
     return out.sort((a, b) => b.l - a.l).map(q => q.s);
   }
   const clean = r => { let q = r.map(p => p.map(r3)); for (let go = true; go && q.length > 3;) { go = false; for (let k = 0; k < q.length; k++) { const a = q[(k + q.length - 1) % q.length], p = q[k], b = next(q, k), l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (Math.hypot(p[0] - a[0], p[1] - a[1]) < 0.05 || Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) < 0.05 * Math.max(1, l)) { q.splice(k, 1); go = true; break; } } } return q; };
@@ -110,17 +110,18 @@ const ZoningLot = (() => {
   const told = i => Object.keys({ ...i.plan?.wide, ...i.plan?.deep }).length > 0;
   const count = i => Math.max(1, Math.min(6, +i.plan?.n || 1)), on = i => i.source === "map" && (count(i) > 1 || Object.values(i.roles || {}).some(q => q.role === "built") || told(i));
 
+  // plan.whole = the buildings are placed one by one by their drawings: every one has the whole development lot as its ground.
   // Everything about the zoning lot, in the coordinates of the map. null for the usual case: one lot, one building.
   function of(i, lot) {
     if (!on(i)) return null; const key = JSON.stringify([lot.id, lot.ring, lot.parts, i.roles, i.plan, i.now]); if (of.last?.key === key) return of.last.z;
     const T = parts(lot, i), dev = T ? T.filter(p => !p.built) : [], stay = T ? T.filter(p => p.built) : [], plan = i.plan || {}, n = count(i); let ring = lot.ring, problem = "";
     if (T && !stay.length) ring = lot.ring; else if (T) { if (!dev.length) problem = "Every tax lot is marked as zoning lot. Mark the one to develop."; else { ring = dev.length > 1 ? CityMap.union(dev.map(p => p.ring)) : dev[0].ring; if (!ring) { problem = "The lots to develop do not touch. Only the largest one is used."; ring = dev.reduce((a, b) => b.area > a.area ? b : a).ring; } } }
     const land = streets(ring, lot.ring, lot.streets); if (!land.length) problem ||= "The lot to develop has no street front.";
-    const keep = stay.flatMap(p => p.buildings.map(b => b.ring)), G = split(ring, land, n, plan.touch !== false, plan.w, keep, plan.at, plan.gaps, plan.seismic > 0 ? seismic(plan.seismic) : 0, plan.wide, plan.deep), warn = [], alone = n === 1 && !keep.length && !told(i);
-    const plots = Array.from({ length: n }, (_, k) => { const q = alone ? ring : G[k]; return { k, id: "B" + (k + 1), name: "Building " + (k + 1), front: G.fronts.find(e => e.own.includes(k))?.key || "", ring: q || null, area: q ? area(q) : 0, streets: q ? streets(q, lot.ring, lot.streets) : [] }; });
+    const keep = stay.flatMap(p => p.buildings.map(b => b.ring)), one = plan.whole && n > 1 ? split(ring, land, 1, true, null, [], [plan.at?.[0]].filter(Boolean).length ? plan.at : null, {}, 0, plan.wide, plan.deep) : null, G = one ? Object.assign(Array(n).fill(one[0]), { fronts: [], back: new Set() }) : split(ring, land, n, plan.touch !== false, plan.w, keep, plan.at, plan.gaps, plan.seismic > 0 ? seismic(plan.seismic) : 0, plan.wide, plan.deep), warn = [], alone = n === 1 && !keep.length && !told(i);
+    const plots = Array.from({ length: n }, (_, k) => { const q = alone ? ring : G[k]; return { k, id: "B" + (k + 1), name: "Building " + (k + 1), front: G.fronts.find(e => e.own.includes(k))?.key || "", ring: q || null, foot: (one && plan.foot?.["B" + (k + 1)]) || q || null, area: q ? area(q) : 0, streets: q ? streets(q, lot.ring, lot.streets, one ? 8 : 1.5) : [] }; }); // the front of the survey can be some feet away from the line of the city
     if (plots.some(p => !p.ring)) problem ||= `${plots.filter(p => p.ring).length} building${plots.filter(p => p.ring).length === 1 ? " fits" : "s fit"} with this width and spacing, not ${n}.`;
-    plots.forEach((a, k) => plots.slice(k + 1).forEach(b => { if (a.ring && b.ring && shared(a.ring, b.ring) > 25) problem ||= `${a.name} and ${b.name} use the same land. Build fewer, or change a width.`; }));
-    for (const p of plots) if (p.ring && keep.length && apart2(p.ring, keep) < GAP - 0.1) warn.push(G.against ? `${p.name} stands against a building that stays. ZR 23-371 asks for 40 ft between walls that do not touch: to verify.` : `${p.name} is ${Math.round(apart2(p.ring, keep))} ft from a building that stays. ZR 23-371 asks for 40 ft.`);
+    if (!one) plots.forEach((a, k) => plots.slice(k + 1).forEach(b => { if (a.ring && b.ring && shared(a.ring, b.ring) > 25) problem ||= `${a.name} and ${b.name} use the same land. Build fewer, or change a width.`; }));
+    if (!one) for (const p of plots) if (p.ring && keep.length && apart2(p.ring, keep) < GAP - 0.1) warn.push(G.against ? `${p.name} stands against a building that stays. ZR 23-371 asks for 40 ft between walls that do not touch: to verify.` : `${p.name} is ${Math.round(apart2(p.ring, keep))} ft from a building that stays. ZR 23-371 asks for 40 ft.`);
     const between = G.fronts.flatMap(e => e.own.slice(1).map((k, j) => ({ a: e.own[j], b: k, ft: e.span[k] && e.span[e.own[j]] ? r3(e.span[k][0] - e.span[e.own[j]][1]) : 0 }))); for (const q of between) if (q.ft > 1.1 && q.ft < GAP - 0.1) warn.push(`Buildings ${q.a + 1} and ${q.b + 1} are ${Math.round(q.ft)} ft apart. ZR 23-371 asks for 40 ft, unless they touch.`);
     // Shares of the floor area: typed ones first, the rest by ground area.
     const typed = plots.map(p => p.ring && plan.share?.[p.k] >= 0 ? +plan.share[p.k] : null), sum = typed.reduce((t, x) => t + (x || 0), 0), free = plots.filter((p, k) => p.ring && typed[k] === null), ground = free.reduce((t, p) => t + p.area, 0);
@@ -178,6 +179,8 @@ const ZoningLot = (() => {
       if (p.share < 0.05) continue; const v = view(S, p.k); v.lot.masses = {}; const m = mass(Engine.run(v), v); if (m) M[p.id] = m; }
     // The seismic gap follows the tallest of the new buildings.
     if (i.plan?.seismic > 0) { const m = mass(Engine.run(S.inputs), S.inputs), H = Math.max(0, m?.height || 0, ...Object.values(M).map(q => q.height || 0)); if (H && seismic(H) !== seismic(i.plan.seismic) && !again) { i.plan = { ...i.plan, seismic: H }; return sync(S, true); } if (H) i.plan.seismic = H; }
+    // Buildings placed by their drawing share one ground: each is shown by the outline of its first floor.
+    if (i.plan?.whole) { const F = {}, m = mass(Engine.run(S.inputs), S.inputs); for (const [id, q] of [...Object.entries(M), [z.now.id, m]]) if (q) F[id] = q.parts.reduce((a, p) => p.z0 < a.z0 ? p : a).ring; i.plan = { ...i.plan, foot: F }; }
     i.masses = M; S.synced = tag(JSON.stringify([{ ...i, masses: 0 }, S.inputs.zoning, S.inputs.rules, S.buildings]));
   }
   // One building more, or one less, on one street front. The others keep their decisions, approvals and record of Revit.

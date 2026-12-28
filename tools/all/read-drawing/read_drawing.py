@@ -14,14 +14,17 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.affinity import translate
 from shapely.ops import unary_union
 
-# What each colour means on these sheets. The office has two styles; the colour of the unit labels tells which one a sheet is in.
+# What each colour means on these sheets. The office has three styles; the colour of the unit labels tells which one a sheet is in.
+# rooms: several buildings on one sheet, each a dark outline; every room has the colour of its unit type and the label says "1 BR, 400 SF".
 # white: units are white, windows and doors are gaps in the walls. color: units have the colour of their type, and gaps are painted over the walls.
 WHITE = (1, 1, 1)
 STYLES = {
     "white": {"wall": (.227, .227, .227), "wet": (.663, .737, .796), "glass": (.851, .937, 1), "label": (.122, .227, .373), "ink": [(0, 0, 0)], "arc": .4, "leaf": 1.5, "soft": (.467, .467, .467)},
     "color": {"wall": (.122, .165, .216), "wet": (.561, .639, .722), "glass": None, "label": (.11, .239, .388), "ink": [(.122, .165, .216), (.776, .157, .157)], "arc": .54, "leaf": 2.16, "soft": (.435, .467, .502), "stair": (.945, .945, .945)},
+    "rooms": {"wall": (.133, .133, .133), "wet": None, "glass": None, "label": None, "ink": [(0, 0, 0)], "arc": .58, "leaf": 1.5, "soft": None, "unit": (.227, .227, .227), "front": (.184, .525, .878)},
 }
-TYPES = {"studio": "studio", "1br": "br1", "2br": "br2", "3br": "br3"}
+SAYS = re.compile(r"^(STUDIO|\d BR), ([\d,]+) SF$")
+TYPES = {"studio": "studio", "1 br": "br1", "2 br": "br2", "3 br": "br3", "1br": "br1", "2br": "br2", "3br": "br3"}
 USE = [("recreation", "amenity"), ("lounge", "amenity"), ("laundry", "amenity"), ("meter", "mech"), ("mechanical", "mech"), ("service", "mech"), ("amenities", "amenity"), ("bikes", "amenity"), ("wc", "amenity")]
 KIND = [("bed", "bed"), ("bath", "bath"), ("living", "live"), ("closet", "closet"), ("coat", "closet"), ("w/d", "closet"), ("linen", "closet"), ("laundry", "closet"), ("storage", "closet"), ("library", "live")]
 r2 = lambda x: round(x + 0.0, 2)
@@ -130,7 +133,52 @@ def lines_of(page):
     return out
 
 
-def read(page, scale, street, origin=None, use=()):
+def pieces(D, text, out, st):
+    """The rooms style: its units with their label and walls, its white and grey spaces, elevators, doors, fixtures and the walls that can have windows."""
+    white = lambda g: g.get("fill") and same(g["fill"], WHITE); line = lambda g, w: g["type"] == "s" and abs((g["width"] or 0) - w) < .05
+    plain = [(n, g, shape_of) for n, (g, p, shape_of) in enumerate(D) if g["type"] == "f" and shape_of is not None and shape_of.area > 1]
+    units, solid = [], {}
+    body = [(n, q) for n, g, q in plain if same(g["fill"], st["unit"])]
+    for k, (n, q) in enumerate(body):
+        L = [m for s, _, p in text if q.contains(p) for m in [SAYS.match(s)] if m]; name = (chr(65 + k // 26 - 1) if k > 25 else "") + chr(65 + k % 26)
+        if len(L) != 1 or abs(q.area - int(L[0][2].replace(",", ""))) > 4:
+            sys.exit(f"Unit {name}: its shape has {q.area:.0f} sf and its label says {', '.join(m[2] for m in L) or 'nothing'}")
+        units.append((name, TYPES[L[0][1].lower()], int(L[0][2].replace(",", "")), q, n))
+        solid[name] = q.difference(unary_union([o for m, g, o in plain if m > n and not same(g["fill"], st["unit"]) and o.within(q.buffer(.05))]))
+    U = unary_union([q for _, q in body]); lift, stairs, spaces = [], [], []
+    bars = [LineString(p) for g, p, _ in D if line(g, 4.5)]; cross = [LineString(p) for g, p, _ in D if line(g, .67)]; over = unary_union([])
+    for n, g, q in reversed(plain):  # the last one painted is the one seen
+        if same(g["fill"], st["wall"]) or same(g["fill"], st["unit"]) or q.within(U.buffer(.05)):
+            continue
+        if white(g) and any(q.buffer(.05).contains(b) and b.length > .9 * max(q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]) for b in bars):
+            stairs.append(q)
+        elif white(g) and sum(q.buffer(.05).contains(b) for b in cross) == 2:
+            lift.append(q)
+        else:
+            for o in polygons(q.difference(over).difference(U)):
+                if o.area > 12:
+                    L = [s for s, _, p in text if o.buffer(.1).contains(p)]; spaces.append((["CORRIDOR"] if white(g) else L or ["STORAGE"], o))
+        over = unary_union([over, q])
+    doors = []
+    for (g, p, _), (h, l, _) in zip(D, D[1:]):
+        if line(g, 3.78) and same(g["color"], WHITE) and line(h, 1.5) and len(l) == 2:
+            hinge, tip = sorted(l, key=lambda q: min(Point(q).distance(Point(a)) for a in p)); doors.append((hinge, tip, max(p, key=lambda a: Point(a).distance(Point(hinge)))))
+    fixed = [(q, "c" in {i[0] for i in g["items"]}) for g, _, q in D if g["type"] == "fs" and white(g) and q is not None and q.area < 60]
+    return units, solid, lift[::-1], stairs[::-1], spaces[::-1], doors, fixed, [LineString(p) for g, p, _ in D if line(g, 5.2) and same(g["color"], st["front"])]
+
+
+def fronts(room, faces):
+    """One window in the middle of each side a room has on a wall that can have windows. These sheets mark the wall and not each window."""
+    out = []
+    for f in faces:
+        c = room.buffer(1, join_style="mitre").intersection(f)
+        for l in getattr(c, "geoms", [c]):
+            if l.geom_type == "LineString" and l.length > 6:
+                out.append(LineString([l.interpolate(2.5), l.interpolate(l.length - 2.5)]).buffer(.3, cap_style="flat"))
+    return out
+
+
+def read(page, scale, street, origin=None, use=(), building=1):
     S, turn = 72 * scale, turner(street); at = lambda p: turn(p[0] / S, p[1] / S); D = []
     for g in page.get_drawings():
         pts = []
@@ -138,12 +186,20 @@ def read(page, scale, street, origin=None, use=()):
             pts += [i[1], i[2]] if i[0] == "l" else [i[1].tl, i[1].tr, i[1].br, i[1].bl] if i[0] == "re" else [i[1].ul, i[1].ur, i[1].lr, i[1].ll] if i[0] == "qu" else [i[1], i[4]] if i[0] == "c" else []
         D.append((g, [at(p) for p in pts]))
     # Exact match: the greys and navies of the two styles are close to each other.
-    kind = lambda st: sum(1 for g, p in D if g.get("fill") and same(g["fill"], st["label"])) + sum(1 for g, p in D if g.get("fill") and same(g["fill"], st["wall"]))
+    text = [(t, z, Point(at((x, y)))) for t, z, x, y in lines_of(page)]
+    if any(SAYS.match(t) for t, *_ in text):
+        st = STYLES["rooms"]; D3 = [(g, p, shape(g["items"], at) if g.get("fill") else None) for g, p in D]
+        O = [o for g, _, o in D3 if g["type"] == "f" and same(g["fill"], st["wall"]) and o.area > 400]
+        if len(O) < building:
+            sys.exit(f"This sheet has {len(O)} buildings")
+        out = O[building - 1]; near = out.buffer(.6); D3 = [q for q in D3 if q[1] and near.contains(LineString(q[1]) if len(q[1]) > 1 else Point(q[1][0]))]
+        units, solid, lift, stairs, spaces, doors, fixed, faces = pieces(D3, text, out, st); b = out.bounds
+        return finish([q[:2] for q in D3], text, out, "rooms", origin or (b[0], b[1]), use, units, [], [*spaces, *[(["STAIR"], q) for q in stairs]], lift, [], [], (solid, doors, fixed, faces))
+    kind = lambda st: 0 if not st["label"] else sum(1 for g, p in D if g.get("fill") and same(g["fill"], st["label"])) + sum(1 for g, p in D if g.get("fill") and same(g["fill"], st["wall"]))
     style = max(STYLES, key=lambda k: kind(STYLES[k])); st = STYLES[style]; WALL, WET, GLASS, LABEL = st["wall"], st["wet"], st["glass"], st["label"]; painted = style == "color"
     ink = lambda g: g.get("color") and any(same(g["color"], c) for c in st["ink"])
     fill = lambda c, least=0: [(n, q) for n, (g, p) in enumerate(D) if g.get("fill") and same(g["fill"], c) and len(p) > 2 for q in [shape(g["items"], at)] if q.area > least]
     dark = fill(WALL); out = max((q for _, q in dark), key=lambda q: q.area); b = out.bounds; ox, oy = origin or (b[0], b[1])
-    text = [(t, z, Point(at((x, y)))) for t, z, x, y in lines_of(page)]
     inside = lambda g: [(t, z) for t, z, p in text if g.buffer(.1).contains(p)]
     whites, tags = fill(WHITE, 18), [q for _, q in fill(LABEL)]
     lift = [q for n, q in whites if not painted and any(same(g.get("color"), (0, 0, 0)) and g.get("width") and abs(Polygon(p).area - q.area) < .1 and Polygon(p).centroid.distance(q.centroid) < .1 for g, p in D if "s" in g["type"] and len(p) == 4)]
@@ -173,36 +229,43 @@ def read(page, scale, street, origin=None, use=()):
             L = ["STAIR"] if painted and n in paint and same(paint[n], st["stair"]) else [t for t, z in inside(g) if big(t) and not (painted and re.search("^ELEV\\.|^STAIR|^SCISSOR", t))][:3]
             if g.area > 12:
                 spaces.append([L, g])
+    return finish(D, text, out, style, (ox, oy), use, units, tags, spaces, lift, dark, [q for _, q in fill(WHITE) if q.area < 6] if painted else [], None, fill)
+
+
+def finish(D, text, out, style, origin, use, units, tags, spaces, lift, dark, white, cells=None, fill=lambda c: []):
+    """The file of one floor from its parts, whatever the style of the sheet."""
+    (ox, oy), st, painted = origin, STYLES[style], style == "color"; U = unary_union([u[3] for u in units])
+    ink = lambda g: g.get("color") and any(same(g["color"], c) for c in st["ink"])
     # Whites that touch and are open to each other are one corridor.
     hall = [s for s in spaces if not s[0] or re.search("CORRIDOR|^HALL", s[0][0])]; spaces = [s for s in spaces if s not in hall]
     corridor = polygons(unary_union([s[1].buffer(.62, join_style="mitre") for s in hall]).buffer(-.62, join_style="mitre").difference(unary_union([U, *[s[1] for s in spaces], *lift]))) if hall else []
     clean = lambda g: [[r2(x - ox), r2(y - oy)] for x, y in list(g.simplify(.02).exterior.coords)[:-1]][:: 1 if g.exterior.is_ccw else -1]
     seg = lambda p: [r2(p[0][0] - ox), r2(p[0][1] - oy), r2(p[-1][0] - ox), r2(p[-1][1] - oy)]
-    F = {"ring": clean(out), "gross": r2(out.area)}; stairs = [g for L, g in spaces if (L == ["STAIR"] if painted else "STAIR" in " ".join(L))]; rooms = [(" ".join(L), g) for L, g in spaces if g not in stairs]
+    F = {"ring": clean(out), "gross": r2(out.area)}; stairs = [g for L, g in spaces if (L == ["STAIR"] if painted or cells else "STAIR" in " ".join(L))]; rooms = [(" ".join(L), g) for L, g in spaces if g not in stairs]
     square = lambda g, w: box(g.bounds[0] - w, g.bounds[1] - w, g.bounds[2] + w, g.bounds[3] + w)
     units.sort(key=lambda u: u[4]); corridor = [g for g in corridor if g.area > 12]
     lines = outlines([*[u[3] for u in units], *corridor, *[g for _, g in rooms]], [square(g, .5) for g in [*stairs, *lift]], out, [*stairs, *lift]); hx = lambda q: [r2(q.bounds[0] - ox), r2(q.bounds[1] - oy), r2(q.bounds[2] - q.bounds[0]), r2(q.bounds[3] - q.bounds[1])]
     F["cores"] = [{"kind": k, "box": hx(square(g, .5))} for k, L in (("stair", stairs), ("lift", lift)) for g in L]
     F["corridor"] = [{"ring": clean(g), "outline": clean(lines[len(units) + k]), "net": r2(g.area)} for k, g in enumerate(corridor)]
     F["rooms"] = [{"name": re.sub(r"\s*,\s*", ", ", t).capitalize(), "use": next((u for w, u in [*use, *USE] if w in t.lower()), ""), "ring": clean(g), "outline": clean(lines[len(units) + len(corridor) + k]), "net": r2(g.area)} for k, (t, g) in enumerate(rooms)]
-    wet = [q for _, q in fill(WET)]
-    glass = [q for _, q in fill(GLASS)] if GLASS else [Polygon(p).buffer(0) for g, p in D if g["type"] == "s" and g["items"][0][0] == "qu" and ink(g) and abs((g["width"] or 0) - 1) < .05 and Polygon(p).within(out.buffer(.1))]
+    wet = [q for _, q in fill(st["wet"])]
+    glass = [] if cells else [q for _, q in fill(st["glass"])] if st["glass"] else [Polygon(p).buffer(0) for g, p in D if g["type"] == "s" and g["items"][0][0] == "qu" and ink(g) and abs((g["width"] or 0) - 1) < .05 and Polygon(p).within(out.buffer(.1))]
     arcs = [(g, p) for g, p in D if g["type"] == "s" and ink(g) and len(p) > 20 and abs((g["width"] or 0) - st["arc"]) < .05]
     leaves = [p for g, p in D if g["type"] == "s" and ink(g) and len(p) == 2 and abs((g["width"] or 0) - st["leaf"]) < .1]
     middle = lambda p: (lambda a, b, c, d: [((a[0] + d[0]) / 2, (a[1] + d[1]) / 2), ((b[0] + c[0]) / 2, (b[1] + c[1]) / 2)] if Point(a).distance(Point(b)) > Point(b).distance(Point(c)) else [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ((c[0] + d[0]) / 2, (c[1] + d[1]) / 2)])(p[0], p[1], p[2], p[3])
     slides = [middle(p) for g, p in D if g["type"] == "s" and ink(g) and g["items"][0][0] == "qu" and abs((g["width"] or 0) - .6) < .05] if painted else [p for g, p in D if g["type"] == "s" and same(g.get("color"), (0, 0, 0)) and len(p) == 2 and abs((g["width"] or 0) - .9) < .05]
-    doors = []
-    for g, p in arcs:
+    doors = list(cells[1]) if cells else []
+    for g, p in arcs if not cells else []:
         c = LineString(p); leaf = min(leaves, key=lambda l: min(Point(l[0]).distance(c), Point(l[1]).distance(c)) + abs(LineString(l).length - ((p[0][0] - p[-1][0]) ** 2 + (p[0][1] - p[-1][1]) ** 2) ** .5 / 2 ** .5))
         tip, hinge = sorted(leaf, key=lambda q: min(Point(q).distance(Point(p[0])), Point(q).distance(Point(p[-1])))); shut = max((p[0], p[-1]), key=lambda q: Point(q).distance(Point(tip)))
         doors.append((hinge, tip, shut))
     # The gaps painted white over a wall, where there is a door or a closet front.
     marks = [LineString([a, c]) for a, _, c in doors] + [LineString(p) for p in slides]
-    gaps = unary_union([q for _, q in fill(WHITE) if q.area < 6 and any(q.buffer(.12).intersection(m).length > .7 * m.length for m in marks)]).buffer(.03, join_style="mitre") if painted else Polygon()
-    soft = [LineString(p).bounds for g, p in D if g["type"] == "s" and g.get("color") and same(g["color"], st["soft"]) and len(p) > 1]
+    gaps = unary_union([LineString([a, c]).buffer(.22, cap_style="flat") for a, _, c in doors]) if cells else unary_union([q for q in white if any(q.buffer(.12).intersection(m).length > .7 * m.length for m in marks)]).buffer(.03, join_style="mitre") if painted else Polygon()
+    soft = [LineString(p).bounds for g, p in D if g["type"] == "s" and g.get("color") and st["soft"] and same(g["color"], st["soft"]) and len(p) > 1]; soft += [q.bounds for q, _ in cells[2]] if cells else []
     halls = unary_union([*corridor, *[g for t, g in rooms if "LOBBY" in t]]); F["units"], P = [], []
     for (name, kind, says, q, n), line in zip(units, lines):
-        W = unary_union([d for k, d in dark if d.intersection(q).area > .5 * d.area and d.area < out.area - 1]).intersection(q); W = W.difference(gaps) if painted else W; T = [(s, p) for s, z, p in text if q.contains(p) and not any(t.contains(p) for t in tags) and any(w in s.lower() for w, _ in KIND)]
+        W = cells[0][name] if cells else unary_union([d for k, d in dark if d.intersection(q).area > .5 * d.area and d.area < out.area - 1]).intersection(q); W = W.difference(gaps) if painted or cells else W; T = [(s, p) for s, z, p in text if q.contains(p) and not SAYS.match(s) and not any(t.contains(p) for t in tags) and any(w in s.lower() for w, _ in KIND)]
         own = [d for d in doors if q.buffer(.3).contains(Point(d[1]))]; shut = [p for p in slides if q.contains(LineString(p))]
         # Rooms: what is left between the walls once every opening, a door or a closet front, is shut.
         stop = [LineString([a, c]).buffer(.19, cap_style="flat") for a, _, c in own] + [LineString(p).buffer(.16, cap_style="square") for p in shut]
@@ -212,11 +275,15 @@ def read(page, scale, street, origin=None, use=()):
             if not L and g.area < 6:
                 continue
             s = L[0] if L else ""; k = next((k for w, k in KIND if w in s.lower()), "hall")
+            if cells and not s and any(c and .7 < f.area < .8 and g.contains(f.centroid) for f, c in cells[2]):  # a toilet and no name
+                s, k = "Bath", "bath"
             R.append({"name": "W/D" if s == "W/D" else s.capitalize().replace("/ k", "/ K").replace("/ s", "/ S"), "kind": k, "ring": clean(g), "net": r2(g.area)})
         # Fixtures and furniture: the lines that touch make one box.
         B = [box(*c).buffer(.04) for c in soft if q.buffer(.1).contains(Point((c[0] + c[2]) / 2, (c[1] + c[3]) / 2))]
+        if cells:
+            glass = [w for r in R if r["kind"] in ("live", "bed") for w in fronts(translate(Polygon(r["ring"]), ox, oy), cells[3])]
         # The front of a unit: its outside walls that have a window, on each side of the building, to the middle of its side walls.
-        seen = [w for w in glass if w.buffer(.25).intersects(q)]; E, sides, front = list(zip(line.exterior.coords, line.exterior.coords[1:])), {}, 0; turn2 = 1 if line.exterior.is_ccw else -1
+        seen = [w for w in glass if w.buffer(.5 if cells else .25).intersects(q)]; E, sides, front = list(zip(line.exterior.coords, line.exterior.coords[1:])), {}, 0; turn2 = 1 if line.exterior.is_ccw else -1
         for a, c in E:
             l = Point(a).distance(Point(c)); e = LineString([a, c])
             if l < .3 or e.interpolate(.5, normalized=True).distance(out.exterior) > .3:
@@ -253,11 +320,13 @@ def read(page, scale, street, origin=None, use=()):
 
 
 if __name__ == "__main__":
-    A = argparse.ArgumentParser(); A.add_argument("pdf"); A.add_argument("out"); A.add_argument("floors", nargs="+"); A.add_argument("--street", default="bottom"); A.add_argument("--scale", type=float, default=.1875); A.add_argument("--source", default=""); A.add_argument("--use", action="append", default=[], help="lobby=amenity: what a room counts as in the deductions")
+    A = argparse.ArgumentParser(); A.add_argument("pdf"); A.add_argument("out"); A.add_argument("floors", nargs="+"); A.add_argument("--street", default="bottom"); A.add_argument("--scale", type=float, default=.1875); A.add_argument("--source", default=""); A.add_argument("--building", type=int, default=1); A.add_argument("--use", action="append", default=[], help="lobby=amenity: what a room counts as in the deductions")
     a = A.parse_args(); doc, floors, origin = pymupdf.open(a.pdf), [], None
     for s in a.floors:
-        p, n = s.split(":"); lo, _, hi = n.partition("-"); F, origin = read(doc[int(p) - 1], a.scale, a.street, origin, [tuple(q.split("=")) for q in a.use]); floors.append({"from": int(lo), "to": int(hi or lo), **F})
+        p, n = s.split(":"); lo, _, hi = n.partition("-"); F, origin = read(doc[int(p) - 1], a.scale, a.street, origin, [tuple(q.split("=")) for q in a.use], a.building); floors.append({"from": int(lo), "to": int(hi or lo), **F})
         print(f"Floors {n}: gross {F['gross']}, " + ", ".join(f"{u['id']} {u['type']} {u['net']} ({u['says']})" for u in F["units"]) + f"; {len(F['rooms'])} rooms, {sum(len(u['doors']) for u in F['units'])} doors, {sum(len(u['windows']) for u in F['units'])} windows")
         wrong = [u["id"] for u in F["units"] if abs(u["net"] - u["says"]) > 1]; named = sum(Polygon(q["outline"]).area for q in [*F["units"], *F["rooms"], *F["corridor"]]) + sum(c["box"][2] * c["box"][3] for c in F["cores"])
         print(f"  {'Every unit has the area of its label' if not wrong else 'Not the area of the label: ' + ', '.join(wrong)}. Without a name: {F['gross'] - named:.1f} sf")
+        blind = [u["id"] for u in F["units"] if not u["windows"]]
+        if blind: print(f"  Look at the PDF, no window found in: {', '.join(blind)}")
     json.dump({"schema": "arye-drawn/1", "source": a.source, "floors": sorted(floors, key=lambda f: f["from"])}, open(a.out, "w"), separators=(",", ":"))

@@ -16,7 +16,7 @@ const Editor = (() => {
     const w = { bar: [], L: [turn ? l : r], U: [l, r], T: [{ x: (W - dbl) / 2, w: dbl, d }], E: [l, { x: (W - dbl) / 2, w: dbl, d }, r] }[k], need = { bar: 0, L: r.w + 20, U: l.w + r.w + 30, T: 100, E: l.w + r.w + 120 }[k];
     const out = w && fit(w); return k === "bar" ? [] : W >= need && out.every(q => q.d >= 24) ? out : null;
   }
-  const solid = (o, v) => o.first_volume.map((q, n) => ({ id: "v" + n, from: q.from, to: q.to, ring: q.ring, bumps: q.bumps, z0: q.from === 1 ? 0 : v.floor_heights.ground + (q.from - 2) * v.floor_heights.typical, z1: v.floor_heights.ground + (q.to - 1) * v.floor_heights.typical }));
+  const solid = (o, v) => o.first_volume.map((q, n) => ({ id: "v" + n, from: q.from, to: q.to, ring: q.ring, bumps: q.bumps, z0: Heights.top(v.floor_heights, q.from - 1), z1: Heights.top(v.floor_heights, q.to) }));
 
   function draw(o, v, wd, live = {}) {
     const b = live.units, fl = b && (b.units.floors.find(q => q.type_id === live.floor) || b.units.floors[1] || b.units.floors[0]), upper = !!fl && o.f.split > 0 && fl.from > o.f.split;

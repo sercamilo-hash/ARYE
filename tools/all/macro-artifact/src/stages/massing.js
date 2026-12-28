@@ -25,7 +25,7 @@ function massing(v, i) {
   for (const f of v.first_volume) for (let n = f.from; n <= f.to; n++) plan.set(n, { id: 'open-' + two(f.from), ring: f.ring, plain: f.plain, bumps: f.bumps, laid: false, gross: areaOf(f.ring) });
   for (const f of v.typical_floors) for (let n = f.from; n <= f.to; n++) plan.set(n, { id: String(f.id), ring: f.ring, plain: f.plain, bumps: f.bumps, laid: true, gross: areaOf(f.ring), said: f.gross, height: f.height });
   // Feasibility owns the floor heights; Concept already used them for the floors it laid out.
-  const tall = n => plan.get(n)?.height ?? (n === 1 ? v.floor_heights.ground : v.floor_heights.typical);
+  const tall = n => (v.floor_heights.upper ? null : plan.get(n)?.height) ?? Heights.one(v.floor_heights, n);
   const nums = [...plan.keys()].sort((a, b) => a - b), top = nums.at(-1) || 0, floors = [];
   let z = 0; const base0 = []; for (let n = 1; n <= top; n++) { const h = tall(n), f = plan.get(n); base0.push(r3(z)); if (f) floors.push({ n, z0: r3(z), z1: r3(z + h), ...f }); z += h }
   const gaps = top - floors.length, height = r3(z), base = v.setbacks.base_height;
@@ -43,6 +43,8 @@ function massing(v, i) {
     // Setback above the base, measured from the street wall that is actually built below it.
     const low = floors.filter(f => f.z1 <= base + 1e-6), high = floors.filter(f => f.z1 > base + 1e-6), plain = f => f.plain || f.ring, front = f => Math.min(...plain(f).map(dist)), wall = low.length ? Math.min(...low.map(front)) : null;
     if (high.length && wall === null) add('Street wall at or below the base height', `First floor already reaches ${U.n(high[0].z1, 2)} ft`, base + ' ft', false, SRC);
+    // One of several buildings of a lot can stand behind the others, on another street.
+    else if (high.length && v.first_volume[0]?.drawn && wall > 20) add(`Front setback above ${U.n(base, 2)} ft on ${v.boundary?.streets[0]?.name || 'the street'}`, 'This building does not stand on it', U.n(v.setbacks.upper, 2) + ' ft', true, SRC);
     else if (high.length) { const got = r3(Math.min(...high.map(front)) - wall); add(`Front setback above ${U.n(base, 2)} ft on ${v.boundary?.streets[0]?.name || 'the street'}, floor${high.length > 1 ? 's' : ''} ${high[0].n}${high.length > 1 ? '-' + top : ''}`, U.n(got, 2) + ' ft behind the street wall', U.n(v.setbacks.upper, 2) + ' ft', got >= v.setbacks.upper - E, SRC) }
     else add(`Front setback above ${U.n(base, 2)} ft`, `Not needed: roof at ${U.n(height, 2)} ft`, U.n(v.setbacks.upper, 2) + ' ft', true, SRC);
     if (high.some(f => f.plain)) add('Dormers in the setback', `${U.n(floors.reduce((a, f) => a + (f.bumps || []).reduce((t, q) => t + q.w * q.d, 0), 0))} sf, share of the wall measured in Concept`, '40% of the street wall, or 60% less 1% a foot', null, 'ZR 23-413, to verify');

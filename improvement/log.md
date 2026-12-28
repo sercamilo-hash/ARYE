@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-24T14:55Z
+Last round: 2026-12-28T18:00Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -65,3 +65,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L57 | Versions that make themselves fill the list with names nobody chose. A change waits as "Unsaved changes", and the person decides to save it as a version or discard it. | The user, 2026-12-23 | code | 1 | testing |
 | L58 | A drawing can be right where the page's own rules say no: upper floors over a neighbor of the same zoning lot, no rear yard at a corner, a whole corridor deducted. The page measures what is special and asks a person, it does not fail it or stay silent. | Third project from a PDF, 2026-12-24 | code | 1 | testing |
 | L59 | A new kind of project can be right and still slow: rooms read from a drawing were measured again in four stages, 2 seconds for each change. Time every project before a delivery, not only its figures. | Review of all projects, 2026-12-24 | code | 1 | testing |
+| L60 | A project can arrive at three depths: every floor drawn, some floors drawn, or floor areas only. Say which one it is and leave what has no plan as "not measured", never as a failure and never as invented units. And a unit without windows after reading a PDF is a reading error until the sheet says otherwise. | Four projects added, 2026-12-28 | code | 1 | testing |
