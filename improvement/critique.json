@@ -1134,5 +1134,33 @@
   "change": "Draw the lot less its yards.",
   "state": "proposed",
   "why": "Next round"
+ },
+ {
+  "id": "C115",
+  "round": 21,
+  "critic": "page",
+  "where": "Project and lot",
+  "what": "Buildings placed by their drawings got only half of a lot that goes from street to street.",
+  "change": "Give them the whole development lot.",
+  "state": "applied"
+ },
+ {
+  "id": "C116",
+  "round": 21,
+  "critic": "page",
+  "where": "Concept",
+  "what": "A front at an angle, or a court at the side, was read as no setback or as a dormer over the limit.",
+  "change": "Measure the setback from the street the wall faces, and leave courts out.",
+  "state": "applied"
+ },
+ {
+  "id": "C117",
+  "round": 21,
+  "critic": "page",
+  "where": "Feasibility study",
+  "what": "Floor to floor heights can only be three: first, typical and upper. A real section has more.",
+  "change": "Accept a list of levels.",
+  "state": "proposed",
+  "why": "Changes the levels sent to Revit"
  }
 ]

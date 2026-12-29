@@ -3,6 +3,8 @@ const r3 = n => Math.round(n * 1000) / 1000, two = n => String(n).padStart(2, '0
 const areaOf = r => Math.abs(r.reduce((a, p, k) => { const q = r[(k + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1] }, 0) / 2);
 const onSegment = (p, a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / L <= E && p[0] >= Math.min(a[0], b[0]) - E && p[0] <= Math.max(a[0], b[0]) + E && p[1] >= Math.min(a[1], b[1]) - E && p[1] <= Math.max(a[1], b[1]) + E };
 const inside = (p, r) => { let c = false; for (let k = 0; k < r.length; k++) { const a = r[k], b = r[(k + 1) % r.length]; if (onSegment(p, a, b)) return true; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c } return c };
+// Outlines read from a drawing differ by some inches from floor to floor: true when no point of ring a is more than 0.3 ft outside ring b.
+const about = (a, b) => a.every((p, k) => { const q = a[(k + 1) % a.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]))); return Array.from({ length: n }, (_, j) => [p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]).every(z => { let inn = false, d = 1e9; b.forEach((c, i) => { const e = b[(i + 1) % b.length], x = e[0] - c[0], y = e[1] - c[1], t = Math.max(0, Math.min(1, ((z[0] - c[0]) * x + (z[1] - c[1]) * y) / (x * x + y * y || 1))); d = Math.min(d, Math.hypot(z[0] - c[0] - t * x, z[1] - c[1] - t * y)); if ((c[1] > z[1]) !== (e[1] > z[1]) && z[0] < c[0] + x * (z[1] - c[1]) / y) inn = !inn; }); return inn || d <= 0.3; }); });
 // True when ring a lies within ring b. Every edge of a is cut where it meets b, then each piece is tested.
 const within = (a, b) => a.every((p, k) => {
   const q = a[(k + 1) % a.length], dx = q[0] - p[0], dy = q[1] - p[1], cut = [0, 1];
@@ -65,7 +67,7 @@ function massing(v, i) {
       if (past.length && !loose.length && within(floors[0].ring, own)) { volume.forEach(q => { if (!within(q.ring, own)) q.over = true }); add('Floors over a lot that stays', `Floors ${past[0].n}-${past.at(-1).n}`, 'Inside the zoning lot, with an easement', null, 'The plans come from a drawing. Confirm the recorded easement and the structure') }
       else add('Every floor inside the lot', floors.filter(f => !within(f.ring, v.setbacks.ring || v.boundary.ring)).length + ' outside', 'None', floors.every(f => within(f.ring, v.setbacks.ring || v.boundary.ring)), 'Lot boundary');
     } else add('Rear yard', 'Needs the lot boundary, which does not reach this stage', U.n(v.setbacks.rear, 2) + ' ft', null, SRC);
-    const over = floors.filter((f, k) => k && !within(f.ring, floors[k - 1].ring));
+    const over = floors.filter((f, k) => k && !within(f.ring, floors[k - 1].ring) && !(drawn && about(f.ring, floors[k - 1].ring)));
     add('Every floor stands on the floor below', over.length ? 'Floor ' + over.map(f => f.n).join(', ') + ' overhangs' : `${floors.length} floors compared`, 'No overhang', !over.length || (over.every(f => volume.some(q => q.over && q.from === f.n)) ? null : false), 'Measured on the volume');
     const wrong = floors.filter(f => f.laid && Math.abs(f.gross - f.said) > 1);
     if (wrong.length) add('Floor area matches Blocking', wrong.length + ' floors differ', 'Within 1 sf', false, 'Measured on the outline');
