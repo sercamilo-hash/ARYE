@@ -119,9 +119,10 @@ const Drawn = (() => {
   }
   const rooms = plan => plan.floors.flatMap(f => f.rooms.map((r, k) => ({ id: `${f.id}-room-${k + 1}`, ...r, from: f.from, to: f.to })));
   // Rooms of a unit for the pages that ask Rooms: real outline and area, and the widest rectangle inside for its size.
-  const lists = new WeakMap();
+  // A room turned with the street is measured along its own walls, not along the page.
+  const lists = new WeakMap(), straight = r => { let c = 0, s = 0; r.forEach((a, k) => { const b = r[(k + 1) % r.length], x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y), t = 4 * Math.atan2(y, x); c += l * Math.cos(t); s += l * Math.sin(t); }); const t = Math.atan2(s, c) / 4, C = Math.cos(t), S = Math.sin(t); return Math.abs(t) < 0.05 ? r : r.map(p => [p[0] * C + p[1] * S, p[1] * C - p[0] * S]); };
   function roomsOf(u) {
-    const d = u.drawn; if (lists.has(d)) return lists.get(d); const R = d.rooms.map(q => { const m = PlanSet.wide(q.inner); return { kind: q.kind, name: q.name, along: r2(m.w), deep: r2(m.d), area: q.net, ...rect(box(q.inner)), outline: q.inner }; }); lists.set(d, R); return R;
+    const d = u.drawn; if (lists.has(d)) return lists.get(d); const R = d.rooms.map(q => { const m = PlanSet.wide(straight(q.inner)); return { kind: q.kind, name: q.name, along: r2(m.w), deep: r2(m.d), area: q.net, ...rect(box(q.inner)), outline: q.inner }; }); lists.set(d, R); return R;
   }
   // The way into each room: a door or a closet front on its edge.
   const near = (p, r) => Math.min(...r.map((a, k) => { const b = r[(k + 1) % r.length], x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y); }));

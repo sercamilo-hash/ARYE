@@ -1162,5 +1162,34 @@
   "change": "Accept a list of levels.",
   "state": "proposed",
   "why": "Changes the levels sent to Revit"
+ },
+ {
+  "id": "C118",
+  "round": 22,
+  "critic": "page",
+  "where": "Floor plans",
+  "what": "A room turned with the street showed wrong sides, 5.8 by 13.6 ft for a bedroom of 8.6 by 12.",
+  "change": "Measure it along its own walls.",
+  "state": "applied"
+ },
+ {
+  "id": "C119",
+  "round": 22,
+  "critic": "architect",
+  "where": "Concept",
+  "what": "A drawn stair or elevator turned with the street can only be a straight box, so it is drawn smaller to fit.",
+  "change": "Accept the outline of a core as it is drawn.",
+  "state": "proposed",
+  "why": "Changes the cores sent to Revit"
+ },
+ {
+  "id": "C120",
+  "round": 22,
+  "critic": "architect",
+  "where": "Floor plans",
+  "what": "No check says that the front door of a drawn unit opens into the corridor. One studio opened into its neighbor and passed.",
+  "change": "Check that each front door touches the corridor.",
+  "state": "proposed",
+  "why": "Next round"
  }
 ]
