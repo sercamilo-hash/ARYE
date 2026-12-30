@@ -127,6 +127,9 @@ const Drawn = (() => {
   // The way into each room: a door or a closet front on its edge.
   const near = (p, r) => Math.min(...r.map((a, k) => { const b = r[(k + 1) % r.length], x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y); }));
   const lost = u => u.drawn.rooms.filter(q => ["bed", "bath"].includes(q.kind) && ![...u.drawn.doors.map(d => [(d[0] + d[4]) / 2, (d[1] + d[5]) / 2]), ...u.drawn.slides.map(d => [(d[0] + d[2]) / 2, (d[1] + d[3]) / 2])].some(p => near(p, q.inner) < 0.6)).map(q => q.name);
+  // Front doors that do not open into a corridor or a lobby: into = the unit they open into instead, if any. bare = no corridor on that floor.
+  const astray = plan => plan.floors.flatMap(f => { const halls = [...f.halls, ...f.rooms.filter(q => q.use === "corridor" || /lobby|corridor|hallway/i.test(q.name))], to = (p, r) => holds(r, p) ? 0 : near(p, r); return f.units.filter(u => u.door && !halls.some(h => to(u.door, h.outline) < 1)).map(u => ({ id: u.id, from: f.from, to: f.to, bare: !halls.length, into: f.units.find(q => q !== u && to(u.door, q.outline) < 0.6)?.id || "" })); });
+  const holds = (r, [x, y]) => r.reduce((o, a, k) => { const b = r[(k + 1) % r.length]; return (a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] ? !o : o; }, false);
   const same = u => { const d = u.drawn, x = Math.min(...d.inner.map(p => p[0])), y = Math.min(...d.inner.map(p => p[1])); return d.inner.map(p => [p[0] - x, p[1] - y]); };
 
   // ---- one drawing of a unit, in the pieces PlanSet draws on the page, on the PDF and on the sheets ----
@@ -156,6 +159,6 @@ const Drawn = (() => {
   const wait = (v, o) => { if (!early(v.footprint?.drawn || o.footprint?.drawn)) return o; for (const c of o.checks || []) if (c.ok === false && LATER.includes(c.rule)) Object.assign(c, { ok: null, measured: "No plans yet", source: "This drawing has floor areas only" }); return o; };
   // Leave the drawing and let the page place the building. Only on a version: an original stays as it is.
   const button = '<button type="button" class="btn" data-undraw>Design it here instead</button>', bind = (el, ctx) => { const b = el.querySelector("[data-undraw]"); if (b) b.onclick = () => ctx.setIn({ concept: { drawn: "" } }, "The page places the building now. Undo brings the drawing back"); };
-  return { INPUTS, early, wait, read, concept, verify, floors, rooms, roomsOf, lost, same, pieces, picture, words, area, box, button, bind };
+  return { INPUTS, early, wait, read, concept, verify, floors, rooms, roomsOf, lost, astray, same, pieces, picture, words, area, box, button, bind };
 })();
 globalThis.Drawn = Drawn;

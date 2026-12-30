@@ -1189,7 +1189,6 @@
   "where": "Floor plans",
   "what": "No check says that the front door of a drawn unit opens into the corridor. One studio opened into its neighbor and passed.",
   "change": "Check that each front door touches the corridor.",
-  "state": "proposed",
-  "why": "Next round"
+  "state": "applied"
  }
 ]

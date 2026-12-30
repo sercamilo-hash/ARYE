@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-29T12:10Z
+Last round: 2026-12-30T14:53Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -69,3 +69,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L61 | Compare the first numbers of every new lot with the office sheet, even when the project has no building yet. A narrow lot at an angle showed a floor area 20 times too small that no earlier lot had shown. A correction like this stays inside the case that fails: the wide version changed two older projects. | One lot study added, 2026-12-28 | code | 1 | testing |
 | L62 | When a set brings its own maximum, divide it by the lot area before using it. One set carried a maximum above the FAR of its district and said it was not checked again. Show both numbers and ask; do not pick one. | Three towers added, 2026-12-29 | person | 1 | testing |
 | L63 | Unit plans can be read from black and white PDFs: walls by their lines, doors by leaf and swing, rooms as closed regions, and each unit as the rooms its doors join. Compare each unit with its printed net area. Following the doors also finds plan mistakes: a studio whose door opened into the next unit. | Unit plans of three towers, 2026-12-30 | code | 1 | testing |
+| L64 | What a person saw by eye in one plan becomes a check for all: each front door of a drawn unit must touch the corridor. A check that skips what it cannot measure must say "not measured", never pass: a floor with no corridor drawn passed in the first version. | Unit plans of three towers and quality control, 2026-12-30 | code | 1 | testing |
