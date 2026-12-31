@@ -1,6 +1,6 @@
 # Improvement log
 
-Last round: 2026-12-30T14:53Z
+Last round: 2026-12-31T12:20Z
 
 States: `proposed` → `testing` → `approved` (only a person approves). Target: `code`, `skill` or `person`.
 
@@ -70,3 +70,4 @@ States: `proposed` → `testing` → `approved` (only a person approves). Target
 | L62 | When a set brings its own maximum, divide it by the lot area before using it. One set carried a maximum above the FAR of its district and said it was not checked again. Show both numbers and ask; do not pick one. | Three towers added, 2026-12-29 | person | 1 | testing |
 | L63 | Unit plans can be read from black and white PDFs: walls by their lines, doors by leaf and swing, rooms as closed regions, and each unit as the rooms its doors join. Compare each unit with its printed net area. Following the doors also finds plan mistakes: a studio whose door opened into the next unit. | Unit plans of three towers, 2026-12-30 | code | 1 | testing |
 | L64 | What a person saw by eye in one plan becomes a check for all: each front door of a drawn unit must touch the corridor. A check that skips what it cannot measure must say "not measured", never pass: a floor with no corridor drawn passed in the first version. | Unit plans of three towers and quality control, 2026-12-30 | code | 1 | testing |
+| L65 | A building can stay on the lot that is developed, not only on another lot of the zoning lot. Before a new kind of project is saved, read what the page says about what already stands there: a silent "to be demolished" was the opposite of the drawing. | Massing study with an existing building, 2026-12-31 | code | 1 | testing |

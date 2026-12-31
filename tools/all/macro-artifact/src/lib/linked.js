@@ -30,7 +30,7 @@ const Linked = (() => {
     const own = Drawn.read(c.drawn); if (own) el.querySelectorAll("[data-max], .fields, .offer").forEach(q => q.remove());
     const $ = q => el.querySelector(q), offer = $(".offer");
     function live(t, zfa) {
-      const o = Editor.run(v, t || c), f = o.f, z = zfa ?? used, pc = limit ? z / limit * 100 : 0, diff = Math.round(z - used), d = own && !(f.dormers || []).length ? null : f.dormerRule, bad = o.checks.filter(q => q.ok === false);
+      const o = Drawn.wait(v, Editor.run(v, t || c)), f = o.f, z = zfa ?? used, pc = limit ? z / limit * 100 : 0, diff = Math.round(z - used), d = own && !(f.dormers || []).length ? null : f.dormerRule, bad = o.checks.filter(q => q.ok === false);
       $("[data-now]").textContent = N(z) + " sf"; $("[data-now]").className = z > limit + 1 ? "bad" : ""; $("[data-diff]").textContent = t && diff ? `(${diff > 0 ? "+" : ""}${N(diff)})` : ""; $("[data-pc]").textContent = U.n(pc, 1) + "%"; $(".track").setAttribute("aria-label", `${U.n(pc, 1)} percent of the permitted floor area`); $(".track i").style.width = Math.min(100, pc) + "%";
       $(".edread").innerHTML = bad.length ? `<span class="bad">${U.esc(`${bad[0].rule}: ${bad[0].measured}, ${String(bad[0].limit).toLowerCase()}`)}${bad.length > 1 ? `, and ${bad.length - 1} more` : ""}</span>` : `${f.floors} floors, ${r(f.depth)} ft deep${d ? `, dormers <span class="${d.ok ? "" : "bad"}">${Math.round(d.share * 10) / 10}% of the street wall</span>` : ""}`;
       if ($(".edlive") && !own && v.unit_mix && v.unit_sizes && v.min_frontage) { const u = Flow.units(v, o, inputs.blocking); if (u) $(".edlive").innerHTML = Flow.reading(u, v, U); }

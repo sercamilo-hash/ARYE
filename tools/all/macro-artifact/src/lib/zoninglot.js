@@ -16,13 +16,18 @@ const ZoningLot = (() => {
   const clean = r => { let q = r.map(p => p.map(r3)); for (let go = true; go && q.length > 3;) { go = false; for (let k = 0; k < q.length; k++) { const a = q[(k + q.length - 1) % q.length], p = q[k], b = next(q, k), l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (Math.hypot(p[0] - a[0], p[1] - a[1]) < 0.05 || Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) < 0.05 * Math.max(1, l)) { q.splice(k, 1); go = true; break; } } } return q; };
   const cut = (ring, i, at, low) => { const keep = p => low ? p[i] >= at : p[i] <= at, out = []; ring.forEach((a, k) => { const b = next(ring, k); if (keep(a)) out.push(a); if (keep(a) !== keep(b)) { const t = (at - a[i]) / (b[i] - a[i]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }); return out; };
 
+  // built = a lot of the zoning lot that is not developed. stays = the building on the development lot is kept, and the new one goes beside it.
   // The tax lots of the chosen lot, each with its role. null when the lot is a single one, or was saved without their outlines.
   function parts(lot, i) {
-    const P = lot.parts || []; if (P.length < 2 || !P.every(p => p.ring)) return null;
-    const B = lot.buildings || [];
-    return P.map(p => { const own = B.filter(b => inside(mid(b.ring), p.ring)), q = i.roles?.[p.id] || {}, built = q.role === "built", foot = own.reduce((t, b) => t + area(b.ring), 0), guess = p.floor_area > 0 ? p.floor_area : own.reduce((t, b) => t + area(b.ring) * Math.max(1, Math.round(b.height / 10)), 0);
-      return { id: p.id, no: +p.id.slice(6) || p.id, name: p.name || "", ring: p.ring, area: q.area > 0 ? q.area : area(p.ring), built, buildings: own, footprint: built && q.foot > 0 ? q.foot : foot, zfa: built ? (q.zfa >= 0 ? q.zfa : Math.round(guess)) : 0, units: built ? q.units || 0 : 0, source: !built ? "" : q.zfa >= 0 ? "typed" : p.floor_area > 0 ? "record" : "estimate" }; });
+    const P = lot.parts || []; if (P.length < 2 || !P.every(p => p.ring)) return null; return read(P, lot, i);
   }
+  function read(P, lot, i) {
+    const B = lot.buildings || [];
+    return P.map(p => { const own = B.filter(b => inside(mid(b.ring), p.ring)), q = i.roles?.[p.id] || {}, built = q.role === "built", stays = !built && !!q.stays && own.length > 0, kept = built || stays, foot = own.reduce((t, b) => t + area(b.ring), 0), guess = p.floor_area > 0 ? p.floor_area : own.reduce((t, b) => t + area(b.ring) * Math.max(1, Math.round(b.height / 10)), 0);
+      return { id: p.id, no: +p.id.slice(6) || p.id, name: p.name || "", ring: p.ring, area: q.area > 0 ? q.area : area(p.ring), built, ...(stays ? { stays } : {}), buildings: own, footprint: kept && q.foot > 0 ? q.foot : foot, zfa: kept ? (q.zfa >= 0 ? q.zfa : Math.round(guess)) : 0, units: kept ? q.units || 0 : 0, source: !kept ? "" : q.zfa >= 0 ? "typed" : p.floor_area > 0 ? "record" : "estimate" }; });
+  }
+  // The building of a single lot, when it stays.
+  const stay1 = (lot, i) => { const p = lot.parts?.length === 1 ? lot.parts[0] : { id: lot.id }; return i.roles?.[p.id]?.stays ? read([{ ...p, ring: lot.ring, floor_area: p.floor_area || lot.record?.BldgArea || 0 }], lot, i).filter(q => q.stays) : []; };
   // Seismic gap, office rule: 1 in for every 50 ft of height, a started 50 ft counts whole. In feet.
   const seismic = h => r3(Math.ceil(h / 50 - 1e-6) / 12);
   // The ground of the new buildings, on the lot turned so its main street runs along x. Streets on opposite sides are both used:
@@ -108,7 +113,7 @@ const ZoningLot = (() => {
   }
   // The front or the depth of the survey, typed for the ground of the building.
   const told = i => Object.keys({ ...i.plan?.wide, ...i.plan?.deep }).length > 0;
-  const count = i => Math.max(1, Math.min(6, +i.plan?.n || 1)), on = i => i.source === "map" && (count(i) > 1 || Object.values(i.roles || {}).some(q => q.role === "built") || told(i));
+  const count = i => Math.max(1, Math.min(6, +i.plan?.n || 1)), on = i => i.source === "map" && (count(i) > 1 || Object.values(i.roles || {}).some(q => q.role === "built" || q.stays) || told(i));
 
   // plan.whole = the buildings are placed one by one by their drawings: every one has the whole development lot as its ground,
   // also when it goes from street to street. With a front or a depth of the survey, it is that rectangle.
@@ -129,7 +134,7 @@ const ZoningLot = (() => {
     plots.forEach((p, k) => { p.typed = typed[k] !== null; p.share = !p.ring ? 0 : p.typed ? typed[k] : ground ? Math.max(0, 100 - sum) * p.area / ground : 0; }); if (sum > 100.05 || (!free.length && Math.abs(sum - 100) > 0.05)) problem ||= `The shares add up to ${Math.round(sum * 10) / 10}%, not 100%.`;
     { const none = plots.filter(p => p.ring && p.share < 0.05); if (none.length) problem ||= `${none.map(p => p.name).join(", ")}: no floor area left. Lower another share or build fewer.`; }
     const now = plots[Math.min(n - 1, +i.now || 0)].ring ? plots[Math.min(n - 1, +i.now || 0)] : plots.find(p => p.ring) || { ...plots[0], ring, area: area(ring), streets: land };
-    const z = { tax: T || [{ id: lot.id, no: +String(lot.id).slice(6) || lot.id, name: lot.name, ring: lot.ring, area: size(i, lot).area, built: false, buildings: lot.buildings || [], footprint: 0, zfa: 0, units: 0, source: "" }], ring, streets: land, plots, now, n, touch: between.length ? between.every(q => q.ft < 1.1) : plan.touch !== false, spaced: between.length ? between.every(q => Math.abs(q.ft - GAP) < 0.6) : plan.touch === false, between, warn, back: G.back || new Set(), keep, problem, fronts: G.fronts, against: !!G.against }; of.last = { key, z }; return z;
+    const z = { tax: T || [{ id: lot.id, no: +String(lot.id).slice(6) || lot.id, name: lot.name, ring: lot.ring, area: size(i, lot).area, built: false, buildings: lot.buildings || [], footprint: 0, zfa: 0, units: 0, source: "", ...stay1(lot, i)[0], ...(stay1(lot, i).length ? { area: size(i, lot).area } : {}) }], ring, streets: land, plots, now, n, touch: between.length ? between.every(q => q.ft < 1.1) : plan.touch !== false, spaced: between.length ? between.every(q => Math.abs(q.ft - GAP) < 0.6) : plan.touch === false, between, warn, back: G.back || new Set(), keep, problem, fronts: G.fronts, against: !!G.against }; of.last = { key, z }; return z;
   }
   // The same for the usual case, so every lot can be drawn and edited in one way.
   const all = (i, lot) => of(i, lot) || (p => ({ tax: [{ id: lot.id, no: +String(lot.id).slice(6) || lot.id, ring: lot.ring, built: false, buildings: [], zfa: 0 }], ring: lot.ring, streets: lot.streets, plots: [p], now: p, n: 1, touch: true, spaced: false, between: [], warn: [], back: new Set(), keep: [], problem: "", solo: true, fronts: split(lot.ring, lot.streets, 1, true, null, [], i.plan?.at).fronts }))({ k: 0, id: "B1", name: "Building 1", ring: lot.ring, area: area(lot.ring), streets: lot.streets, share: 100 });
@@ -201,8 +206,8 @@ const ZoningLot = (() => {
 
   // The table of the zoning lot: one column for each tax lot and the total. far(p, k) = the maximum of a lot by itself.
   function table(z) {
-    const T = z.lots, n0 = x => Math.round(x), sum = f => T.reduce((t, p) => t + f(p), 0), row = (id, name, f, zr, o = {}) => ({ id, name, zr, cells: T.map(p => f(p)), total: o.total ?? sum(p => f(p) ?? 0), ...o }), after = p => p.built ? p.zfa : null;
-    const left = Math.max(0, z.max - z.existing), base = Math.max(0, z.std - z.existing), other = Math.max(0, z.most - z.existing), W = T.filter(p => !p.built).reduce((t, p) => t + p.area, 0) || 1, give = (x, p) => p.built ? p.zfa : x * p.area / W;
+    const T = z.lots, n0 = x => Math.round(x), sum = f => T.reduce((t, p) => t + f(p), 0), row = (id, name, f, zr, o = {}) => ({ id, name, zr, cells: T.map(p => f(p)), total: o.total ?? sum(p => f(p) ?? 0), ...o }), after = p => p.built || p.stays ? p.zfa : null;
+    const left = Math.max(0, z.max - z.existing), base = Math.max(0, z.std - z.existing), other = Math.max(0, z.most - z.existing), W = T.filter(p => !p.built).reduce((t, p) => t + p.area, 0) || 1, give = (x, p) => p.zfa + (p.built ? 0 : x * p.area / W);
     return [
       row("area", "Lot area", p => p.area, ""), row("std", "Maximum residential, standard", p => p.std, "23-22"), ...(z.max > z.std + 1 ? [row("max", `Maximum residential, ${z.program}`, p => p.max, "23-22")] : []),
       row("built", "Existing floor area, stays", after, "", { total: z.existing }), row("spare", "Unused on its own lot", p => p.max - p.zfa, ""),

@@ -1122,8 +1122,7 @@
   "where": "Massing",
   "what": "A project with floor areas only still says in red that it has 0 stairs.",
   "change": "Say No plans yet, as the checks do.",
-  "state": "proposed",
-  "why": "Next round"
+  "state": "applied"
  },
  {
   "id": "C114",
@@ -1189,6 +1188,15 @@
   "where": "Floor plans",
   "what": "No check says that the front door of a drawn unit opens into the corridor. One studio opened into its neighbor and passed.",
   "change": "Check that each front door touches the corridor.",
+  "state": "applied"
+ },
+ {
+  "id": "C121",
+  "round": 23,
+  "critic": "architect",
+  "where": "Project and lot",
+  "what": "A building that is kept on the development lot was reported as demolished, and its floor area was not taken from the limit.",
+  "change": "Existing building: Demolish or Stays, with its floor area and units. It is subtracted, drawn, and sent to Revit as a neighbor.",
   "state": "applied"
  }
 ]
